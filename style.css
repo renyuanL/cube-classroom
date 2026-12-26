@@ -110,3 +110,8 @@ button[aria-pressed=true][data-know],button[aria-pressed=true][data-timer]{backg
 .seg{display:flex;gap:6px}.seg button{flex:1;padding-inline:6px}.seg button[aria-checked=true]{background:var(--main);color:var(--on);font-weight:700}
 #palette[hidden],#marker[hidden],#marker [hidden],#freenote:empty{display:none}#marker{display:grid;gap:12px}#marker .row{align-items:center}#marker input{flex:0 1 96px}#marktxt{max-width:140px}
 .face{container-type:inline-size}.face button{color:#15090f;font:700 calc(31cqw*var(--k,.6))/1 Rubik,"Noto Sans TC",sans-serif;white-space:nowrap}.face button[data-c=L],.face button[data-c=B]{color:#fff}.face button.mid{font-size:13px;font-weight:500}
+
+#allow{display:grid;gap:10px}#allow[hidden],#stages[hidden]{display:none!important}#allow h3{font-size:16px;font-weight:500}#allow button[aria-pressed=true]{background:var(--main);color:var(--on)}
+.pick{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.pick>span{width:44px;color:var(--mute)}.pick button{display:grid;justify-items:center;min-width:52px;padding:6px 8px;line-height:1.2}.pick b{font:700 20px Rubik,sans-serif}.pick small{font-size:12px;white-space:nowrap}
+.proof{display:grid;gap:10px;background:var(--soft);border-radius:12px;padding:14px 16px}.proof button{background:var(--bg)}
+@media (max-width:720px){#method{flex-wrap:wrap}#method button{flex:1 1 40%}.pick>span{width:100%;font-size:14px}.pick button{flex:1}}

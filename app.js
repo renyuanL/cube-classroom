@@ -455,9 +455,10 @@ function goTo(p) {
   pos = Math.max(0, Math.min(p, lesson.flat.length)); const moves = lesson.flat.slice(0, pos).map(x => x.move);
   state = Cube.apply(lesson.start, moves); if (lesson.marks) marks = Cube.apply(lesson.marks, moves);
 }
-let method = 'basic'; // 跟著還原用哪一種解法：basic 新手、fast 進階、full 完整公式
-const METHOD = { basic: ['新手解法', '一次放好一塊，公式最少，慢慢來也做得完。'], fast: ['進階解法', '加速課程教的方法：F2L 九宮格，再加上兩段式 OLL 和 PLL。'], full: ['完整公式', 'F2L 之後，OLL 和 PLL 各用 1 條公式，步數最少，但要記得公式庫。'] };
-function teach(start, p = 0, steps = Records.plan(start, method).steps) {
+let method = 'basic'; // 跟著還原用哪一種解法：basic 新手、fast 進階、full 完整公式、short 步數最少
+const METHOD = { basic: ['新手解法', '一次放好一塊，公式最少，慢慢來也做得完。'], fast: ['進階解法', '加速課程教的方法：F2L 九宮格，再加上兩段式 OLL 和 PLL。'], full: ['完整公式', 'F2L 之後，OLL 和 PLL 各用 1 條公式，步數較少，但要記得公式庫。'], short: ['步數最少', '由電腦盡量找最少的步數，不是照公式做，所以中間看不出規律。'] };
+function teach(start, p = 0, steps) {
+  hunt = null; steps ||= method === 'short' ? seek(start) : Records.plan(start, method).steps;
   const flat = [], bounds = [];
   steps.forEach((s, step) => { bounds.push(flat.length); s.parts.forEach((q, part) => q.moves.forEach(move => flat.push({ move, step, part }))); });
   lesson = { start, steps, flat, bounds, marks: inCourse() ? null : marks }; goTo(p | 0);
@@ -485,7 +486,7 @@ $('play').onclick = async () => {
 $('speed').onchange = e => { speed = +e.target.value; save(); };
 const drawSay = (m, now) => { const el = $('say'); if (el) el.textContent = `${now ? '正在做' : '下一步'} ${m}：${say(m)}`; };
 // 一個小步驟的公式按鈕；from 是第一個轉法的編號，at 是做到哪裡
-const partsHTML = (parts, from, at) => { let p = from; return parts.map(q => `<div class="part"><h3>${esc(q.label)}</h3><div class="chips">${q.moves.map(m => { const i = p++; return `<button data-p="${i}" class="${i < at ? 'did' : i === at ? 'now' : ''}" aria-label="${m}，${say(m)}">${m}</button>`; }).join('')}</div></div>`).join(''); };
+const partsHTML = (parts, from, at) => { let p = from; return parts.map(q => `<div class="part">${q.label ? `<h3>${esc(q.label)}</h3>` : ''}<div class="chips">${q.moves.map(m => { const i = p++; return `<button data-p="${i}" class="${i < at ? 'did' : i === at ? 'now' : ''}" aria-label="${m}，${say(m)}">${m}</button>`; }).join('')}</div></div>`).join(''); };
 // 播放列同時給「跟著還原」和課程示範使用
 const showing = () => tab === 'learn' || (inCourse() && course.mode === 'demo');
 const drawPlayer = () => inCourse() ? drawCourse() : drawLearn();
@@ -496,6 +497,7 @@ function drawBar() {
 // 從這次教學的起點算，三種解法各要幾步
 let tally = {};
 function lengthOf(m) {
+  if (m === 'short') return found?.start === lesson.start.join('') && found.layers === layers ? found.length : null;
   if (m === method) return lesson.flat.length;
   const key = lesson.start.join(''); if (tally.key !== key) tally = { key };
   return tally[m] ??= Records.plan(lesson.start, m).steps.reduce((n, s) => n + s.parts.reduce((k, p) => k + p.moves.length, 0), 0);
@@ -505,19 +507,89 @@ $('method').onclick = e => {
   const m = e.target.closest('button')?.dataset.method; if (!m || m === method || animating || playing) return;
   method = m; if (pos >= lesson.flat.length) goTo(0); teach(state); drawLearn(); save(); $('method').querySelector('[aria-checked=true]').focus();
 };
+/* ── 步數最少：可以限定要轉哪些層。搜尋要好幾秒，切成小段執行，畫面不會停住 ── */
+const LAYER = { R: '右', U: '上', F: '前', L: '左', D: '下', B: '後', M: '左右中層', E: '上下中層', S: '前後中層', x: '往後翻', y: '往左轉', z: '往右倒' };
+const SETS = { '六個面': 'RUFLDB', 'R U F L': 'RUFL', 'R U F': 'RUF', 'R U': 'RU' };
+const tidy = s => Optimal.LAYERS.filter(l => s.includes(l)).join('');
+const lay = s => [...s].join('、');
+const turnsIn = moves => moves.filter(m => !Optimal.isTurn(m[0])).length; // 整顆轉動不算步數
+let layers = 'RUFLDB', hunt = null, found = null; // hunt：正在找；found：最近找到的結果 {start, layers, moves, length, least, proven}
+const chunks = moves => { // 每 6 步一組，方便邊看邊轉
+  const n = Math.max(1, Math.ceil(moves.length / 6)), size = Math.ceil(moves.length / n);
+  return Array.from({ length: n }, (_, i) => ({ stage: 0, title: n > 1 ? `第 ${i + 1} 組` : '照著轉', see: i ? '接著轉下面這一組。' : '拿法和畫面一樣，從第一個轉法開始。', focus: [], parts: [{ label: '', moves: moves.slice(i * size, (i + 1) * size) }] }));
+};
+const recall = start => found?.start === start.join('') && found.layers === layers;
+function remember(r) { const moves = r.steps.flatMap(s => s.parts.flatMap(p => p.moves)); found = { start: [...r.state].join(''), ...r.short, moves, length: turnsIn(moves) }; }
+function readFound(f) { // 重新整理後沿用找到的結果，先確認它真的能還原
+  try { const moves = f.moves.map(String), s = [...f.start]; if (Cube.check(s).ok && moves.every(m => /^[RUFLDBMESxyz][2']?$/.test(m) && f.layers.includes(m[0])) && Cube.isSolved(Cube.apply(s, moves))) found = { start: f.start, layers: tidy(f.layers), moves, length: turnsIn(moves), least: f.least | 0, proven: f.proven === true }; } catch { /* 沒有結果 */ }
+}
+function seek(start) {
+  if (Cube.isSolved(start)) return [];
+  if (recall(start)) return chunks(found.moves);
+  hunt = { start: start.join(''), layers, job: null }; run(hunt); return [];
+}
+function adopt(h) { // 用目前最短的解開始教
+  const { job } = h, better = !(found?.start === h.start && found.layers === h.layers && found.length <= job.length);
+  hunt = null; found = { start: h.start, layers: h.layers, moves: better ? job.best : found.moves, length: job.length, least: job.least, proven: job.proven, job };
+  teach([...h.start], 0);
+}
+function resumeHunt() {
+  const { job } = found, h = hunt = { start: found.start, layers, job: job || null, longer: true };
+  if (job) { job.limit = job.spent + 15000; job.done = false; }
+  lesson = { ...lesson, steps: [], flat: [], bounds: [] }; pos = 0; run(h);
+}
+async function run(h) {
+  await new Promise(r => setTimeout(r, 30)); // 先讓畫面出現「正在找」
+  if (hunt !== h) return;
+  h.job ||= Optimal.start([...h.start], [...h.layers], { limit: h.longer ? 20000 : 8000 });
+  let shown = 0;
+  while (hunt === h && !h.job.done) {
+    h.job.step(12);
+    if (performance.now() - shown > 250) { shown = performance.now(); const el = $('hunt'); if (el) { el.innerHTML = huntText(h); $('usenow').hidden = !h.job.best; } }
+    await new Promise(r => setTimeout(r));
+    if (hunt === h && tab !== 'learn') { hunt = null; return; }
+  }
+  if (hunt !== h) return;
+  if (h.job.best) adopt(h);
+  if (showing()) drawLearn(); save();
+}
+const huntText = ({ job }) => !job ? '準備中…' : `${job.best ? `目前最短 <b>${job.length} 步</b>。` : '還沒找到。'}${job.least > 1 ? `已確認 ${job.least - 1} 步以內沒有解。` : ''}`;
+function huntHTML() {
+  if (hunt?.job?.done && !hunt.job.best) {
+    if (hunt.job.possible) return `<h2>這次沒找到</h2><p class="see">只用 ${lay(layers)} 可以還原，但是在時限內還沒找到解。多選一層會容易很多。</p>`;
+    const s = [...hunt.start], more = Optimal.LAYERS.filter(l => !layers.includes(l) && Optimal.reachable(s, [...layers, l]));
+    return `<h2>${layers ? `只用 ${lay(layers)} 沒辦法還原` : '請先選可以轉的層'}</h2><p class="see">${layers ? '這顆方塊不管轉幾步都到不了完成的樣子，不是電腦沒找到。' : '至少要選一層，才能開始找。'}${more.length ? '再加上下面任何一層就可以：' : '請多選幾層，例如「六個面」。'}</p>${more.length ? `<div class="row">${more.map(l => `<button data-act="add" data-l="${l}">加上 ${l}</button>`).join('')}</div>` : ''}`;
+  }
+  return `<h2>正在找最少的步數</h2><p id="hunt" class="see" role="status">${hunt ? huntText(hunt) : ''}</p><div class="row"><button id="usenow" class="main" data-act="use" ${hunt?.job?.best ? '' : 'hidden'}>先用目前最短的</button></div>`;
+}
+const proofHTML = () => pos || !found ? '' : `<div class="proof"><p>${found.proven ? `<b>${found.length} 步，已證明是最短。</b>只用這些層，不可能更少。` : `<b>${found.length} 步，不保證是最短。</b>${found.least > 1 ? `已確認 ${found.least - 1} 步以內沒有解，` : ''}中間還可能有更短的。`}</p>${found.proven ? '' : '<div class="row"><button data-act="longer">再找 15 秒</button></div>'}</div>`;
+function setLayers(s) {
+  if (animating || playing) return;
+  layers = tidy(s); if (pos >= lesson.flat.length) goTo(0); teach(state); drawLearn(); save();
+}
+function drawLayers() {
+  $('allow').hidden = method !== 'short'; if (method !== 'short') return;
+  const row = (name, ls) => `<div class="pick" role="group" aria-label="${name}"><span>${name}</span>${[...ls].map(l => `<button data-l="${l}" aria-pressed="${layers.includes(l)}" aria-label="${l}，${LAYER[l]}"><b>${l}</b><small>${LAYER[l]}</small></button>`).join('')}</div>`;
+  $('allow').innerHTML = `<h3>可以轉哪些層</h3><div class="row">${Object.entries(SETS).map(([n, s]) => `<button data-set="${s}" aria-pressed="${layers === tidy(s)}">${n}</button>`).join('')}</div>${row('外層', 'RUFLDB')}${row('中層', 'MES')}${row('整顆', 'xyz')}<p class="goal">每一層轉 90 度或 180 度都算一步。整顆轉動不算步數。</p>`;
+}
+$('allow').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; const { l, set } = b.dataset;
+  setLayers(set || (layers.includes(l) ? layers.replace(l, '') : layers + l)); $('allow').querySelector(set ? `[data-set="${set}"]` : `[data-l="${l}"]`)?.focus();
+};
 function drawLearn() {
   $('drill').innerHTML = '';
   const { steps, flat, bounds } = lesson, k = currentStep(), over = k === steps.length, st = steps[k];
-  const list = Records.stages(method), stage = over ? list.length : st.stage;
-  $('method').innerHTML = Records.METHODS.map(m => `<button role="radio" data-method="${m}" aria-checked="${m === method}">${METHOD[m][0]}${flat.length ? `<small>${lengthOf(m)} 步</small>` : ''}</button>`).join('');
-  $('methodnote').textContent = METHOD[method][1]; $('stages').style.setProperty('--n', list.length);
+  const list = Records.stages(method), stage = over ? list.length : st.stage; // 還在找最短解時沒有步驟，也算 over
+  $('method').innerHTML = Records.METHODS.map(m => `<button role="radio" data-method="${m}" aria-checked="${m === method}">${METHOD[m][0]}${Cube.isSolved(lesson.start) ? '' : `<small>${lengthOf(m) === null ? '可限定層' : `${lengthOf(m)} 步`}</small>`}</button>`).join('');
+  $('methodnote').textContent = METHOD[method][1]; drawLayers(); $('stages').hidden = method === 'short'; $('stages').style.setProperty('--n', list.length);
   $('stages').innerHTML = list.map((s, i) => { const j = steps.findIndex(x => x.stage === i); return `<li><button data-s="${j}" class="${i < stage ? 'done' : ''}" ${i === stage ? 'aria-current="step"' : ''} ${j < 0 ? 'disabled title="這個方塊不需要這一段"' : ''}>${s.name}</button></li>`; }).join('');
   { const box = $('stages'), cur = box.querySelector('[aria-current]')?.parentNode; if (cur) box.scrollLeft = cur.offsetLeft - box.offsetLeft - 16; }
-  if (over) $('lesson').innerHTML = `<h2>${flat.length ? '六面完成！' : '這顆方塊已經完成'}</h2><p class="see">${flat.length ? `一共做了 ${flat.length} 個動作。把這一組再走一次，或換一組新的打亂，公式會越來越熟。` : '先打亂它，或填入你手上的方塊，再回來學還原。'}</p><div class="row"><button class="main" data-act="again">換一組打亂</button>${flat.length ? '<button data-act="restart">從頭再走一次</button>' : ''}<button data-act="fill">填入我的方塊</button></div>`;
+  if (method === 'short' && !flat.length && !Cube.isSolved(state)) $('lesson').innerHTML = huntHTML();
+  else if (over) $('lesson').innerHTML = `<h2>${flat.length ? '六面完成！' : '這顆方塊已經完成'}</h2><p class="see">${flat.length ? `一共做了 ${flat.length} 個動作。${method === 'short' ? '想練公式的話，可以換成上面其他解法。' : ''}把這一組再走一次，或換一組新的打亂，公式會越來越熟。` : '先打亂它，或填入你手上的方塊，再回來學還原。'}</p><div class="row"><button class="main" data-act="again">換一組打亂</button>${flat.length ? '<button data-act="restart">從頭再走一次</button>' : ''}<button data-act="fill">填入我的方塊</button></div>`;
   else {
     const same = steps.map((s, i) => [s, i]).filter(([s]) => s.stage === st.stage), nth = same.findIndex(([, i]) => i === k) + 1;
-    $('lesson').innerHTML = `<p class="goal">${list[stage].goal}（第 ${nth} 小步，共 ${same.length} 小步）</p><h2>${esc(st.title)}</h2><p class="see">${esc(st.see)}</p>` +
-      partsHTML(st.parts, bounds[k], pos) +
+    $('lesson').innerHTML = `<p class="goal">${list[stage].goal}${method === 'short' ? `（共 ${found?.length ?? ''} 步）` : `（第 ${nth} 小步，共 ${same.length} 小步）`}</p><h2>${esc(st.title)}</h2><p class="see">${esc(st.see)}</p>` +
+      partsHTML(st.parts, bounds[k], pos) + (method === 'short' ? proofHTML() : '') +
       `<p id="say" aria-live="polite"></p>` + (sample ? '<div class="row"><button data-act="fill">改用我手上的方塊</button><button data-act="again">換一組打亂</button></div><p class="goal">目前是隨機打亂的示範方塊。</p>' : '');
     drawSay(flat[pos].move);
   }
@@ -531,6 +603,9 @@ $('lesson').onclick = e => {
   if (animating || playing) return;
   if (act === 'again') { marks = Array(54).fill(''); teach(Cube.apply(solved(), Cube.scramble())); drawLearn(); save(); scrollTo(0, 0); }
   if (act === 'restart') jump(0);
+  if (act === 'use') { adopt(hunt); drawLearn(); save(); }
+  if (act === 'longer') { goTo(0); resumeHunt(); drawLearn(); }
+  if (act === 'add') setLayers(layers + e.target.dataset.l);
   if (act === 'fill') { show('fill'); if (sample) $('clear').click(); }
 };
 
@@ -856,10 +931,11 @@ const libMsg = (t, bad) => { $('libmsg').textContent = t; $('libmsg').className 
 const two = n => String(n).padStart(2, '0'), when = t => { const d = new Date(t); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`; };
 // 要存的內容：還原中存「開始時的方塊＋解法＋進度」，其他分頁存目前的方塊
 function current() {
-  if (tab === 'learn') return lesson.flat.length ? { state: lesson.start.join(''), marks: lesson.marks, steps: lesson.steps, method, pos } : null;
+  if (tab === 'learn') return lesson.flat.length ? { state: lesson.start.join(''), marks: lesson.marks, steps: lesson.steps, method, short: found, pos } : hunt ? { state: lesson.start.join(''), marks: lesson.marks, method: 'basic', steps: Records.plan(lesson.start, 'basic').steps, pos: 0 } : null;
   const s = state.join(''); if (s.includes('.')) return { state: s, marks, steps: [], pos: 0 }; // 有灰色格：只存樣子，沒有解法
   if (!Cube.check(state).ok || (Cube.isSolved(state) && !custom())) return null;
-  return { marks, method, ...(opened?.state === s && opened.method === method ? { state: s, steps: opened.steps, pos: opened.pos } : { state: s, steps: Records.plan(state, method).steps, pos: 0 }) };
+  const plain = method === 'short' ? 'basic' : method; // 最短解要到「跟著還原」才會開始找
+  return { marks, method: plain, ...(opened?.state === s && opened.method === method ? { state: s, method, short: opened.short, steps: opened.steps, pos: opened.pos } : { state: s, steps: Records.plan(state, plain).steps, pos: 0 }) };
 }
 async function put(rec) {
   const key = Records.id(rec.state, rec.marks);
@@ -889,7 +965,7 @@ function openLibrary(saving) {
 }
 function openRecord(r, where) {
   opened = r; sample = false; playing = false; state = [...r.state]; marks = r.marks.slice(); hold = { top: state[4], front: state[22] }; // 連同存檔時的拿法一起還原
-  freeLog = []; fillLog = []; if (r.steps.length) method = r.method;
+  freeLog = []; fillLog = []; if (r.steps.length) method = r.method; if (r.short) { layers = r.short.layers; remember(r); }
   if (where === 'learn') teach(state, r.pos >= r.total ? 0 : r.pos, r.steps);
   tab = where; badCells = []; draw(); save(); $('library').close(); scrollTo(0, 0);
 }
@@ -959,7 +1035,7 @@ function show(t) {
     if (t === 'free' && (freeId() !== freeKey || !base)) { freeLog = []; base = shot(); } // 方塊在別頁變過，舊的復原紀錄不能用
   }
   if (t === 'learn' && !Cube.check(state).ok) { tab = 'fill'; t = 'fill'; }
-  if (t === 'learn' && tab !== 'learn') { const r = opened?.state === state.join('') && opened.method === method ? opened : null; teach(state, r?.pos, r?.steps); } // 載入的方塊沒被改過，就用存檔裡的解法
+  if (t === 'learn' && tab !== 'learn') { const r = opened?.state === state.join('') && opened.method === method ? opened : null; if (r?.short) remember(r); teach(state, r?.pos, r?.steps); } // 載入的方塊沒被改過，就用存檔裡的解法
   if (TRACKS[t] && tab !== t) { kept = state; tab = t; enter(t); resumeCourse(); }
   tab = t; badCells = []; draw(); save();
 }
@@ -979,7 +1055,7 @@ addEventListener('keydown', e => {
 });
 const KEY = 'cube-trainer-1';
 const PLAN = 5; // 教學步驟改版時加 1：舊進度的步數對不上，就從當時的方塊狀態重新安排
-const snap = () => ({ plan: PLAN, tab, state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, course: snapTrack('course'), speed_: snapTrack('speed'), speedv: 2, learned: [...learned], times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
+const snap = () => ({ plan: PLAN, tab, state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, layers, found: found && { ...found, job: undefined }, course: snapTrack('course'), speed_: snapTrack('speed'), speedv: 2, learned: [...learned], times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
 function save() { try { localStorage.setItem(KEY, JSON.stringify(snap())); } catch { /* 無法保存時照常使用 */ } }
 function boot(d) {
   if (!d?.state) try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }
@@ -992,6 +1068,7 @@ function boot(d) {
     state = [...d.state]; marks = Records.cleanMarks(d.marks); if (Number.isInteger(d.nextNo) && d.nextNo >= 0 && d.nextNo <= 999) nextNo = d.nextNo;
     if (tab === 'free') base = ok(d.base?.s) ? { s: [...d.base.s], m: Records.cleanMarks(d.base.m), n: 1 } : shot();
     if (Records.METHODS.includes(d.method)) method = d.method;
+    if (typeof d.layers === 'string') layers = tidy(d.layers); readFound(d.found);
     if (tab === 'learn') { const same = d.plan === PLAN && ok(d.start), s = same ? [...d.start] : state; if (Cube.check(s).ok) teach(s, same ? d.pos : 0); else { tab = 'fill'; } }
     if (!known) rehold(); // 舊版存檔是綠色朝前，換成現在的拿法
   } else { state = Cube.apply(solved(), Cube.scramble()); tab = 'course'; } // 第一次來從課程開始

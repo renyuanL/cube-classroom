@@ -12,15 +12,16 @@ const Records = (() => {
   };
   // 54 格的標記，每格最多 4 個字；格式不對就當作沒有
   const cleanMarks = m => Array.from({ length: 54 }, (_, i) => Array.isArray(m) && m.length === 54 ? [...String(m[i] ?? '').replace(/[\x00-\x1f\x7f]/g, '')].slice(0, 4).join('') : '');
-  // 解法有三種：basic 新手、fast 進階、full 完整公式。舊存檔沒有寫，就是新手解法
-  const METHODS = ['basic', 'fast', 'full'], S = () => node ? require('./speed.js') : Speed;
-  const plan = (state, method) => method === 'basic' ? L.solve(state) : S().solve(state, method === 'full'), stages = method => method === 'basic' ? L.STAGES : S().PLANS[method];
+  // 解法有四種：basic 新手、fast 進階、full 完整公式、short 步數最少。舊存檔沒有寫，就是新手解法
+  // short 要搜尋好幾秒，這裡不計算，只讀寫已經找到的結果
+  const METHODS = ['basic', 'fast', 'full', 'short'], LAYERS = 'RUFLDBMESxyz', S = () => node ? require('./speed.js') : Speed;
+  const plan = (state, method) => method === 'basic' ? L.solve(state) : S().solve(state, method === 'full'), stages = method => method === 'short' ? [{ name: '步數最少', goal: '照著轉就會還原' }] : method === 'basic' ? L.STAGES : S().PLANS[method];
   const total = steps => steps.reduce((n, s) => n + s.parts.reduce((k, p) => k + p.moves.length, 0), 0);
 
-  function make({ name, state, marks, steps, method = 'basic', pos = 0, savedAt = Date.now() }) {
+  function make({ name, state, marks, steps, short, method = 'basic', pos = 0, savedAt = Date.now() }) {
     const list = steps || ([...state].includes('.') ? [] : plan([...state], method).steps);
     return {
-      kind: KIND, version: 1, name, savedAt, state: [...state].join(''), ...(marks?.some(Boolean) ? { marks: [...marks] } : {}), pos, total: total(list), ...(method === 'basic' ? {} : { method }),
+      kind: KIND, version: 1, name, savedAt, state: [...state].join(''), ...(marks?.some(Boolean) ? { marks: [...marks] } : {}), pos, total: total(list), ...(method === 'basic' ? {} : { method }), ...(method === 'short' ? { short: { layers: short.layers, least: short.least, proven: short.proven } } : {}),
       solution: list.map(s => ({ stage: s.stage, title: s.title, see: s.see, focus: s.focus, parts: s.parts.map(p => ({ label: p.label, moves: p.moves.join(' '), ...(p.to ? { to: p.to } : {}) })) })),
     };
   }
@@ -32,7 +33,7 @@ const Records = (() => {
     const marks = cleanMarks(r.marks), blank = state.includes('.');
     let ok = false; try { C.turnsTo(state, 'U', 'F'); ok = blank || C.check(state).ok; } catch { /* 中心顏色不對 */ }
     if (!ok) throw new Error('存檔裡的方塊狀態不能還原，檔案可能被改過。');
-    const method = METHODS.includes(r.method) ? r.method : 'basic';
+    let method = METHODS.includes(r.method) ? r.method : 'basic', short = null;
     let steps, kept = true;
     if (blank) steps = []; // 有灰色格就沒有解法
     else try {
@@ -44,11 +45,16 @@ const Records = (() => {
       const end = C.apply(state, steps.flatMap(s => s.parts.flatMap(p => p.moves)));
       const shaped = steps.every((s, i) => Number.isInteger(s.stage) && s.stage >= (steps[i - 1]?.stage ?? 0) && s.stage < stages(method).length && s.parts.length && s.parts.every(p => p.moves.length));
       if (!shaped || !C.isSolved(end)) throw 0;
-    } catch { steps = plan(state, method).steps; kept = false; }
+      if (method === 'short') {
+        const moves = steps.flatMap(s => s.parts.flatMap(p => p.moves)), layers = [...LAYERS].filter(l => String(r.short.layers).includes(l)).join('');
+        if (!moves.every(m => layers.includes(m[0]))) throw 0;
+        short = { layers, least: Number.isInteger(r.short.least) ? r.short.least : 0, proven: r.short.proven === true };
+      }
+    } catch { if (method === 'short') method = 'basic'; steps = plan(state, method).steps; kept = false; }
     const n = total(steps);
     return {
       id: id(state, marks), marks, name: String(r.name || '未命名').slice(0, 40), savedAt: Number.isFinite(r.savedAt) ? r.savedAt : 0,
-      state: r.state, steps, method, total: n, pos: kept && Number.isInteger(r.pos) ? Math.max(0, Math.min(r.pos, n)) : 0,
+      state: r.state, steps, method, short, total: n, pos: kept && Number.isInteger(r.pos) ? Math.max(0, Math.min(r.pos, n)) : 0,
     };
   }
   return { id, make, read, cleanMarks, plan, stages, METHODS };
