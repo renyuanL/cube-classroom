@@ -38,11 +38,11 @@ for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2
 }
 const rest = () => cubies.forEach(c => c.el.style.transform = at3(c.p));
 
-/* ── 鏡子：左、後、底各一面，做法參考 cube-solver ──
+/* ── 鏡子：左、後、下各一面，做法參考 cube-solver ──
    每面鏡子是一張平貼在鏡面上的畫布，畫出方塊沿鏡面方向看過去的樣子，所以每格都是完整的正方形。
    視角轉到能直接看見某一面時，對應的鏡子換到對面，讓六面隨時都看得到。 */
 const DIST = 5.2, HALF = 2.3, PX = 100; // 鏡面到方塊中心的距離、鏡面半邊長（單位：一小塊）；畫布每單位像素
-const OPP = f => FACES[(FACES.indexOf(f) + 3) % 6], SIDE_NAME = { U: '上', L: '左', F: '前', R: '右', B: '後', D: '底' };
+const OPP = f => FACES[(FACES.indexOf(f) + 3) % 6], SIDE_NAME = { U: '上', L: '左', F: '前', R: '右', B: '後', D: '下' }, sideText = f => `${SIDE_NAME[f]}(${f})`;
 const minus = (a, b) => a.map((v, i) => v - b[i]);
 const glass = ['L', 'B', 'D'].map(face => { const el = document.createElement('canvas'); el.className = 'mirror'; el.width = el.height = HALF * 2 * PX; cubeEl.append(el); return { el, face }; });
 // face = 鏡子照的那一面；鏡面本身朝向方塊，所以橫、直方向取自對面那一面的格子排列
@@ -52,6 +52,16 @@ function place(m) {
   m.el.style.transform = `${at3(n.map(v => v * DIST))} ${FACE_CSS[OPP(m.face)]}`;
 }
 glass.forEach(place);
+// 直接看得到的三面（鏡子的對面）各罩一片透明外框，寫上那一面的名稱。名稱放在遠離視線的角落，不擋貼紙
+const PANE = 2; // 外框到中心的距離，也是外框的半邊長（單位：一小塊），和 style.css 的 .pane 一致
+const panes = glass.map(() => { const el = document.createElement('div'), name = document.createElement('span'); el.className = 'pane'; el.setAttribute('aria-hidden', 'true'); el.append(name); cubeEl.append(el); return { el, name }; });
+function frame(eye) {
+  glass.forEach((m, i) => {
+    const { el, name } = panes[i], f = OPP(m.face);
+    if (el.dataset.f !== f) { el.dataset.f = f; name.textContent = sideText(f); el.style.transform = `${at3(NORMAL[f].map(v => v * PANE))} ${FACE_CSS[f]}`; }
+    el.classList.toggle('right', Cube.dot(eye, m.right) < 0); el.classList.toggle('low', Cube.dot(eye, m.down) < 0);
+  });
+}
 let twist = null; // 動畫中：{n 軸, deg 角度, has(位置)}
 function reflect() {
   if (!mirrors) return;
@@ -77,7 +87,7 @@ function reflect() {
       if (b.classList.contains('on') && text) { for (const [w, color] of [[12, '#15090f'], [6, '#fff']]) { quad(f, .37); g.lineWidth = w; g.strokeStyle = color; g.stroke(); } }
       else if (b.classList.contains('on')) { for (const [r, color] of [[.27, '#15090f'], [.24, '#fff'], [.17, '#15090f']]) { g.beginPath(); g.arc(X, Y, r * PX, 0, 7); g.fillStyle = color; g.fill(); } }
     }
-    g.fillStyle = getComputedStyle(m.el).color; g.font = '700 46px "Noto Sans TC",sans-serif'; g.textBaseline = 'top'; g.fillText(SIDE_NAME[m.face], 14, 'UD'.includes(m.face) ? size - 58 : 12); // 底面的左上角會被方塊擋住
+    g.fillStyle = getComputedStyle(m.el).color; g.font = '700 46px "Noto Sans TC",sans-serif'; g.textBaseline = 'top'; g.fillText(sideText(m.face), 14, 'UD'.includes(m.face) ? size - 58 : 12); // 下面的左上角會被方塊擋住
   }
 }
 const COLOR = { U: '#ffd500', R: '#ff7a00', F: '#00a651', D: '#fff', L: '#d3122a', B: '#0a4fd0', '.': '#8d7f86' };
@@ -95,6 +105,7 @@ function look() {
   let moved = false;
   for (const m of glass) if (Cube.dot(eye, NORMAL[m.face]) > .08) { m.face = OPP(m.face); place(m); moved = true; }
   if (moved) reflect();
+  frame(eye);
 }
 // 依舞台大小決定方塊大小，並把方塊（連同鏡子）擺在正中央
 function fit() {
@@ -102,7 +113,7 @@ function fit() {
   cubeEl.style.setProperty('--u', u + 'px'); cubeEl.style.left = w / 2 + 'px'; cubeEl.style.top = h / 2 - (mirrors ? u * .55 : 0) + 'px';
 }
 function setMirrors(on) {
-  mirrors = on; $('stage').classList.toggle('mirrors', on); glass.forEach(m => m.el.hidden = !on);
+  mirrors = on; $('stage').classList.toggle('mirrors', on); [...glass, ...panes].forEach(m => m.el.hidden = !on);
   $('mirror').textContent = on ? '收起鏡子' : '顯示鏡子'; $('mirror').setAttribute('aria-pressed', on);
   [rx, ry] = home(); fit(); look(); reflect();
 }

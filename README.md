@@ -33,7 +33,7 @@ npm test
 - `speed.js`：加速課程 15 關、辨認情形、出題與計時器平均。F2L 九宮格的編號法與 a、c、e 系列由呂仁園提供，整理成兩種結尾與第一組對照。`node test/speed.test.js` 驗證每條公式，並確認三組公式不重複、完整涵蓋所有情形。
 - `record.js`：存檔格式（方塊狀態、完整解法、進度），`node test/record.test.js` 測試。登入時存在使用者自己的私人空間，直接開檔案時存在瀏覽器，也能存成 .json 檔。
 - `app.js`、`style.css`、`index.html`：3D 方塊與介面。
-  三面鏡子映出左、後、底三面；做法參考 cube-solver，可用「收起鏡子」關閉。
+  三面鏡子映出左(L)、後(B)、下(D)三面，直接看得到的右(R)、上(U)、前(F)各有一片寫著名稱的透明外框；做法參考 cube-solver，可用「收起鏡子」關閉。
 - `test/solver.test.js`：`node test/solver.test.js 20000` 會還原 2 萬組打亂，並檢查每一段都有達成目標。
 
 ## 其他說明

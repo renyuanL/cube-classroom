@@ -73,7 +73,8 @@ footer{background:var(--field);padding:20px max(4vw,16px)}footer p:first-child{f
 header{padding-block:10px}h1{font-size:20px}nav{width:100%}nav button{flex:1;padding-inline:4px}h2{font-size:24px}#panel{max-width:none;padding-top:18px}
 #sethold{top:4px;right:8px;font-size:13px;padding:4px 8px}#hold{bottom:auto;top:14px;font-size:13px}#views{bottom:6px;left:8px;right:8px;display:flex;justify-content:space-between;pointer-events:none}#views button{pointer-events:auto}#views button{font-size:13px;padding:4px 8px}
 #stages{display:flex;overflow-x:auto;margin-inline:-16px;padding-inline:16px;scrollbar-width:none}#stages li{flex:none}#stages button{padding-inline:12px;white-space:nowrap}#bar button{flex:1;padding-inline:4px;white-space:nowrap}#bar label{font-size:0}#bar select{font-size:16px;padding-inline:10px}}
-.mirror[hidden]{display:none}
+.mirror[hidden],.pane[hidden]{display:none}
+.pane{position:absolute;box-sizing:border-box;--edge:light-dark(#22101aa6,#ffffffa6);--near:light-dark(#22101a2e,#ffffff2e);width:calc(var(--u)*4);height:calc(var(--u)*4);left:calc(var(--u)*-2);top:calc(var(--u)*-2);display:flex;padding:0 calc(var(--u)*.12);border:calc(var(--u)*.065) solid;border-color:var(--edge) var(--near) var(--near) var(--edge);background:#ffffff0d;pointer-events:none;color:var(--ink)}.pane.right{justify-content:flex-end;border-left-color:var(--near);border-right-color:var(--edge)}.pane.low{align-items:flex-end;border-top-color:var(--near);border-bottom-color:var(--edge)}.pane span{font:700 calc(var(--u)*.44)/1.1 Rubik,"Noto Sans TC",sans-serif}
 @media(min-width:761px){#stage.learn{height:calc(100vh - 140px);height:calc(100dvh - 140px)}}
 .scroll{overflow-x:auto}
 
