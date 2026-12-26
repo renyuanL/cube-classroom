@@ -46,7 +46,7 @@ const Speed = (() => {
   function pairCase(id, [to, first, turn], end) {
     const parts = first ? [{ label: end ? '第一組' : `第一組：變成 ${to}`, alg: first }] : [];
     if (turn) { const goal = end ? ENDS[to][1] : SPOTS[to]; parts.push({ label: end ? `對位：把 1、2 轉到 ${goal.join('、')}` : `轉 U：擺成 ${to} 的位置，${top(goal)}`, alg: turn, to: goal }); }
-    parts.push(...end ? [{ label: '結尾：放進去', alg: ENDS[to][0] }] : PARTS[to]);
+    parts.push(...end ? [{ label: '結尾：放進去', alg: ENDS[to][0] }] : PARTS[to].map(p => p.label === '第一組' ? { ...p, label: `接著照 ${to} 做` } : p));
     PARTS[id] = parts;
     const alg = parts.map(p => p.alg).join(' '), s = C.apply(C.orient(C.SOLVED, 'U', 'B'), C.expand(`(${alg})^(-1)`)), W = s[31], front = s[22], right = s[13];
     const at = p => SPOT.findIndex(q => C.pieceAt(s, q) === C.sort(p)) + 1, c = at(W + front + right), e = at(front + right), spot = n => n > 2 ? `在 ${n}` : `在槽裡的位置 ${n}`; SPOTS[id] = [c, e];
