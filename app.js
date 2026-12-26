@@ -122,17 +122,30 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', reflect);
 const themeWatch = new MutationObserver(reflect); themeWatch.observe(document.documentElement, { attributeFilter: ['data-theme'] });
 rest();
 
-// F2L 九宮格那幾關：要放的角塊寫 1、邊塊寫 2，頂層其他塊變灰。混合辨認的題目和真的方塊一樣，不標也不變灰
+// F2L 九宮格那幾關：要放的角塊寫 1、邊塊寫 2，頂層其他塊變灰。混合辨認的題目和真的方塊一樣，看過提示才標
 const pairOf = s => ({ [Cube.sort('D' + s[22] + s[13])]: '1', [Cube.sort(s[22] + s[13])]: '2' });
 const digits = (s, names) => { const at = {}; for (const n of [...Cube.CORNERS, ...Cube.EDGES]) { const d = names[Cube.pieceAt(s, n)]; if (d) Cube.cells(n).forEach(i => at[i] = d); } return at; };
 function pairView() {
-  if (!inCourse() || !level().pair || (course.mode === 'drill' && level().rounds[drill.round]?.bare)) return null;
+  if (!inCourse() || !level().pair || (course.mode === 'drill' && level().rounds[drill.round]?.bare && !drill.seen)) return null;
   const at = digits(state, pairOf(course.mode === 'demo' ? lesson.start : course.mode === 'drill' ? drill.start : examples[0].state)), dim = new Set();
   for (const n of [...Cube.CORNERS, ...Cube.EDGES]) if (Cube.pieceAt(state, n).includes('U')) Cube.cells(n).forEach(i => dim.add(i));
   return { at, dim };
 }
+// 頂層的位置號碼 3 到 10：貼在貼紙上方，固定在空間裡，不跟著轉。to 是現在這一步要把 1、2 轉到的位置
+const COORD = [7, 6, 5, 8, 0, 4, 9, 10, 3], coords = document.createElement('div');
+coords.className = 'coords'; coords.hidden = true; coords.setAttribute('aria-hidden', 'true'); coords.innerHTML = COORD.map(n => `<i>${n ? `<s>${n}</s>` : ''}</i>`).join('');
+coords.style.transform = `${at3([0, 1.53, 0])} ${FACE_CSS.U}`; cubeEl.append(coords);
+function goalSpots() {
+  const h = course.mode === 'drill' && drill.hint, parts = course.mode === 'demo' ? lesson.steps[currentStep()]?.parts : h?.open ? h.step.parts : null; if (!parts) return [];
+  let at = course.mode === 'demo' ? pos - lesson.bounds[currentStep()] : Course.along(h.start, h.moves, state).at; if (at < 0) return [];
+  for (const p of parts) { if (at < p.moves.length) return p.to || []; at -= p.moves.length; } return [];
+}
+function drawCoords(pair) {
+  coords.hidden = !pair; if (!pair) return; const goal = goalSpots();
+  [...coords.children].forEach((el, i) => { el.className = `${pair.at[i] ? 'small' : ''} ${COORD[i] > 2 && goal.includes(COORD[i]) ? 'goal' : ''}`; });
+}
 function paint() {
-  const pair = pairView();
+  const pair = pairView(); drawCoords(pair);
   const look = tab === 'learn' && lesson ? lesson.steps[currentStep()]?.focus || [] : inCourse() ? courseFocus() : [], focus = new Set();
   if (look.length) for (const n of [...Cube.CORNERS, ...Cube.EDGES, ...FACES]) { const ids = n.length > 1 ? Cube.cells(n) : [FACES.indexOf(n) * 9 + 4]; if (look.includes(Cube.sort(ids.map(i => state[i])))) ids.forEach(i => focus.add(i)); }
   state.forEach((c, i) => { const el = stickerEl[i], text = inCourse() ? pair?.at[i] || '' : marks[i]; el.dataset.c = pair?.dim.has(i) ? '.' : c; el.textContent = text; el.style.setProperty('--k', markSize(text)); el.classList.toggle('on', focus.has(i) || (tab === 'fill' && badCells.includes(i))); });
@@ -665,7 +678,7 @@ const pairThumb = i => { const s = ready(examples[i]), at = digits(s, pairOf(s))
 function gridHTML(lv) {
   const cell = (tone, diff) => { const i = lv.cases.findIndex(c => c.tone === tone && c.diff === diff), c = lv.cases[i]; return `<td><button data-demo="${i}" aria-pressed="${course.pick === i && course.mode === 'demo'}" aria-label="${c.name}，${c.first || '直接放'}">${thumb(i)}<b>${c.first || '直接放'}</b><small>${c.id}</small></button></td>`; };
   const ring = [7, 6, 5, 8, '', 4, 9, 10, 3].map(n => `<i data-c="${n ? '.' : 'U'}">${n}</i>`).join('');
-  return `<div class="ring"><span aria-hidden="true">${ring}</span><p>頂層的位置編號，下方是前面，3 在空位的正上方。${lv.grid === 'left' ? '這一關從 1 往<b>順時針</b>方向數，例如 9 到 6 相差 3。' : '從 1 往<b>逆時針</b>方向數，例如 5 到 8 相差 3，10 的下一格是 3。'}</p></div>
+  return `<div class="ring"><span aria-hidden="true">${ring}</span><p>頂層的位置編號，3D 方塊上也有標。下方是前面，3 在空位的正上方。${lv.grid === 'left' ? '這一關從 1 往<b>順時針</b>方向數，例如 9 到 6 相差 3。' : '從 1 往<b>逆時針</b>方向數，例如 5 到 8 相差 3，10 的下一格是 3。'}</p></div>
     <table class="nine"><thead><tr><th>相差</th>${['同色', '異色', '白色'].map(t => `<th>${t}</th>`).join('')}</tr></thead><tbody>${[1, 3, 5].map(d => `<tr><th>${d}</th>${['同色', '異色', '白色'].map(t => cell(t, d)).join('')}</tr>`).join('')}</tbody></table>`;
 }
 const thumb = i => { if (level().pair) return pairThumb(i); const v = level().view || (level().set === 'f2l' && 'iso'); return !v ? '' : v === 'iso' ? isoView(ready(examples[i])) : topView(ready(examples[i]), v === 'top'); };
@@ -693,7 +706,7 @@ function demoHTML() {
   const { steps, flat, bounds } = lesson, k = currentStep(), st = steps[k], i = course.pick, c = level().cases[i], lib = level().kind === 'lib', name = c.name || c.id;
   const again = `<button data-demo="${i}">換一個例子</button>${lib ? `<button data-know="${i}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button><button class="main" data-pool="${i}">練這一種</button>` : '<button class="main" data-round="0">我來練習</button>'}`;
   if (!st) return `<h2>示範完成</h2><p>「${name}」就是這樣做。</p><div class="row"><button data-p="0">再看一次</button>${again}</div>`;
-  return `<p class="goal">示範：${name}${steps.length > 1 ? `（第 ${k + 1} 小步，共 ${steps.length} 小步）` : ''}。按下面的「下一步」或「自動播放」。</p><h2>${st.title}</h2><p class="see">${st.see}</p>${partsHTML(st.parts, bounds[k], pos)}<p id="say" aria-live="polite"></p><div class="row">${again}</div>`;
+  return `<p class="goal">示範：${name}${steps.length > 1 ? `（第 ${k + 1} 小步，共 ${steps.length} 小步）` : ''}。按下面的「下一步」或「自動播放」。${level().pair ? '方塊上粉紅色的格子，是下一步要把 1、2 轉到的位置。' : ''}</p><h2>${st.title}</h2><p class="see">${st.see}</p>${partsHTML(st.parts, bounds[k], pos)}<p id="say" aria-live="polite"></p><div class="row">${again}</div>`;
 }
 function drillHTML() {
   if (drill.pool) return poolDrill();

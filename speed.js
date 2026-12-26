@@ -35,26 +35,27 @@ const Speed = (() => {
   const flip = m => m[0] === 'U' ? (m[1] === '2' ? m : m === 'U' ? "U'" : 'U') : m[0] === 'R' ? (m[1] === '2' ? 'F2' : m === 'R' ? "F'" : 'F') : (m[1] === '2' ? 'R2' : m === 'F' ? "R'" : 'R');
   const mirror = a => a.split(' ').map(flip).join(' '), twin = id => id.endsWith('m') ? id.slice(0, -1) : id + 'm';
   const SPOT = ['DFR', 'FR', 'URF', 'UR', 'UBR', 'UB', 'ULB', 'UL', 'UFL', 'UF'];
-  const ENDS = { a1: ["R U' R'", '9、10'], a9: ["R U R'", '3、6'] }; for (const [k, w] of [['a1', '5、4'], ['a9', '3、8']]) ENDS[k + 'm'] = [mirror(ENDS[k][0]), w];
+  const ENDS = { a1: ["R U' R'", [9, 10]], a9: ["R U R'", [3, 6]] }; for (const [k, w] of [['a1', [5, 4]], ['a9', [3, 8]]]) ENDS[k + 'm'] = [mirror(ENDS[k][0]), w];
   const STEP = { a1: ['a1'], a6: ['a9', "R U' R'", 'U'], e1: ['a9', "R U2 R'", "U'"], a2: ['a1', "R U R'", 'U2'], a9: ['a9'], a8: ['a1', "R U2 R'", 'U'], a7: ['a1', "R U2 R'", 'U2'], a4: ['a9', "R U' R'", "U'"], a3: ['a1', "R U R'", 'U'],
     c1: ['a1', "R U' R'", 'U2'], e5: ['a9', "R U R'", 'U2'], c2: ['a1', "R U' R'", 'U'], e4: ['a9', "R U R'", "U'"] };
   // 其餘 17 種：[做完變成哪一種, 第一組, 中間怎麼轉]
   const STEP2 = { g1: ['a9', "F' U2 F", 'U2'], g4: ['a7', "F' U2 F", ''], g6: ['a9', "F' U F", 'U2'], g7: ['a9', "F' U2 F", "U'"], g2: ['e1', "R U R'", "U'"], g3: ['a6', "R U R'", 'U2'], g5: ['e4', "R U R'", "U'"],
     h1: ['a1', "F' U F", "U'"], h2: ['a9m', "R U R'", 'U'], h3: ['a9', "F' U' F", "U'"], h4: ['a7', "F' U F", "U'"], h5: ['a3', "F' U F", 'U2'], h6: ['a4', "F' U F", 'U2'] };
-  const PARTS = {};
+  const PARTS = {}, SPOTS = {}; // SPOTS：每一種擺好時 1、2 的位置
+  const top = ps => ps.map((p, i) => p > 2 ? `${i + 1} 到 ${p}` : '').filter(Boolean).join('、');
   function pairCase(id, [to, first, turn], end) {
     const parts = first ? [{ label: end ? '第一組' : `第一組：變成 ${to}`, alg: first }] : [];
-    if (turn) parts.push({ label: end ? `對位：把 1、2 轉到 ${ENDS[to][1]}` : `轉 U：擺成 ${to} 的位置`, alg: turn });
+    if (turn) { const goal = end ? ENDS[to][1] : SPOTS[to]; parts.push({ label: end ? `對位：把 1、2 轉到 ${goal.join('、')}` : `轉 U：擺成 ${to} 的位置，${top(goal)}`, alg: turn, to: goal }); }
     parts.push(...end ? [{ label: '結尾：放進去', alg: ENDS[to][0] }] : PARTS[to]);
     PARTS[id] = parts;
     const alg = parts.map(p => p.alg).join(' '), s = C.apply(C.orient(C.SOLVED, 'U', 'B'), C.expand(`(${alg})^(-1)`)), W = s[31], front = s[22], right = s[13];
-    const at = p => SPOT.findIndex(q => C.pieceAt(s, q) === C.sort(p)) + 1, c = at(W + front + right), e = at(front + right);
+    const at = p => SPOT.findIndex(q => C.pieceAt(s, q) === C.sort(p)) + 1, c = at(W + front + right), e = at(front + right), spot = n => n > 2 ? `在 ${n}` : '在槽裡'; SPOTS[id] = [c, e];
     const facing = (n, color) => C.STICKERS[C.cells(SPOT[n - 1]).find(i => s[i] === color)].face, up = (n, set) => set.find(x => facing(n, x) === 'U');
     const cu = c > 1 && up(c, [W, front, right]), eu = e > 2 && up(e, [front, right]), left = eu === right, off = e === 2 && facing(2, front) !== 'F';
     const diff = cu && eu && ((left ? c - e : e - c) + 8) % 8, tone = cu && (cu === W ? '白色' : eu ? (cu === eu ? '同色' : '異色') : cu === front ? '前面同色' : '右面同色');
     const white = c === 1 && { D: '下', F: '前', R: '右' }[facing(1, W)];
     const name = diff ? `${tone}，相差 ${diff}` : `${e === 2 ? (off ? '邊塊裝反' : '邊塊在槽裡') : '角塊在槽裡'}，${c === 1 ? `${e === 2 ? '角塊' : ''}白色朝${white}` : tone === '白色' ? '角塊白色朝上' : `角塊朝上的顏色和${tone.slice(0, 2)}相同`}`;
-    return { id, name: `${name}（${id}）`, see: `1 在 ${c}，2 在 ${e}。${end || !first ? '' : `做完第一組就變成 ${to}。`}`, alg, parts, first: first || '', tone, diff, left };
+    return { id, name: `${name}（${id}）`, see: `1 ${spot(c)}，2 ${spot(e)}。${end || !first ? '' : `做完第一組就變成 ${to}。`}`, alg, parts, first: first || '', tone, diff, left };
   }
   const RIGHT = Object.entries(STEP).map(([id, v]) => pairCase(id, v, true));
   const LEFT = Object.keys(STEP).filter(id => id !== 'c1' && id !== 'e5').map(id => { const [to, a, u] = STEP[id]; return pairCase(twin(id), [twin(to), a && mirror(a), u && mirror(u)], true); }); // c1、e5 的鏡像就是彼此
@@ -116,7 +117,7 @@ const Speed = (() => {
     }
     if (lv.set === 'pll' && aligned(s)) return [{ stage: 7, title: '對齊頂層', see: '頂層已經排好，只差轉到和下面兩層對齊。', focus: [], parts: [{ label: '對齊', moves: aligned(s) }] }];
     const f = find(lv.set, lv.pair ? [...lv.cases, ...PAIRS] : lv.cases, s); if (!f) return L.solve(s).steps;
-    const parts = [{ label: '把空位轉到右前方', moves: f.y }, { label: '轉 U 擺好', moves: f.u }, ...f.c.parts ? f.c.parts.map(p => ({ label: p.label, moves: M(p.alg) })) : [{ label: f.c.name ? f.c.alg : `${f.c.id}：${f.c.alg}`, moves: M(f.c.alg) }]].filter(p => p.moves.length);
+    const parts = [{ label: '把空位轉到右前方', moves: f.y }, { label: f.c.parts ? `轉 U 擺好：${top(SPOTS[f.c.id])}` : '轉 U 擺好', moves: f.u, to: SPOTS[f.c.id] }, ...f.c.parts ? f.c.parts.map(p => ({ label: p.label, moves: M(p.alg), to: p.to })) : [{ label: f.c.name ? f.c.alg : `${f.c.id}：${f.c.alg}`, moves: M(f.c.alg) }]].filter(p => p.moves.length);
     if (lv.set === 'pll') { const u = aligned(C.apply(s, parts.flatMap(p => p.moves))); if (u.length) parts.push({ label: '對齊頂層', moves: u }); }
     const t = C.apply(s, f.y), slot = lv.set === 'f2l' ? [C.sort('D' + t[22] + t[13]), C.sort(t[22] + t[13])] : []; // 要找的角塊和邊塊
     return [{ stage: 0, title: f.c.name || f.c.id, see: f.c.see || `屬於「${f.c.group}」。`, focus: slot, parts, id: f.c.id }];
