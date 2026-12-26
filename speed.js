@@ -137,6 +137,52 @@ const Speed = (() => {
     return { state: s, steps: hint({ ...lv, cases: [c] }, s), id: c.id };
   }
 
+  /* ── 完整解法 ── 「跟著還原」用。底層十字和新手解法相同，之後改用這門課的方法。
+     full 為 false：OLL、PLL 各分兩段；true：直接用公式庫，各做 1 條。 */
+  const CROSS = L.STAGES.slice(0, 2), FL = { name: 'F2L', goal: '把角塊和邊塊配成一對，一次放好兩塊，前兩層一起完成。' };
+  const PLANS = {
+    fast: [...CROSS, FL, { name: 'OLL 十字', goal: '讓頂面出現黃色十字。' }, { name: 'OLL 頂面', goal: '讓頂面 9 格全部變成黃色。' }, { name: 'PLL 角塊', goal: '排好頂層的 4 個角塊。' }, { name: 'PLL 邊塊', goal: '排好最後 4 個邊塊，完成！' }],
+    full: [...CROSS, FL, { name: 'OLL', goal: '用 1 條公式讓頂面全黃。' }, { name: 'PLL', goal: '用 1 條公式排好頂層，完成！' }],
+  };
+  // 要放進右前方的角塊和邊塊現在在哪裡、朝哪裡。用位置當鑰匙，直接查出是 41 種的哪一種、先轉幾下 U
+  const pairKey = s => {
+    const f = s[22], r = s[13], corner = C.sort(s[31] + f + r), edge = C.sort(f + r), out = [];
+    for (const [list, want, colors] of [[C.CORNERS, corner, [s[31], f]], [C.EDGES, edge, [f]]]) { const cells = C.cells(list.find(p => C.pieceAt(s, p) === want)); out.push(...colors.map(c => cells.find(i => s[i] === c))); }
+    return out.join();
+  };
+  const LOOKUP = new Map();
+  for (const u of U) for (const c of PAIRS) { const k = pairKey(C.apply(C.apply(C.orient(C.SOLVED, 'U', 'B'), C.expand(`(${c.alg})^(-1)`)), u.map(C.invert))); if (!LOOKUP.has(k)) LOOKUP.set(k, { c, u }); }
+  const slotDone = s => s[29] === s[31] && ['DFR', 'FR'].every(p => [...p].every(f => s[C.POS[p][f]] === s[C.FACES.indexOf(f) * 9 + 4]));
+  const GROUPS = ["R U R'", "R U' R'", "R U2 R'", "F' U' F", "F' U F", "F' U2 F"];
+  const TURN = [[], ['y'], ["y'"], ['y2']], cost = (...lists) => lists.reduce((n, l) => n + l.length, 0);
+  // 四個槽裡挑步數最少的一組來做；都做不了，表示有塊卡在別的槽，先取出來
+  function nextPair(s) {
+    let best = null; const open = TURN.map(y => ({ y, t: C.apply(s, y) })).filter(o => !slotDone(o.t));
+    const look = (t, pre, out) => { for (const o of out ? TURN.map(y => ({ y, t: C.apply(t, y) })) : open) { if (slotDone(o.t)) continue; const hit = LOOKUP.get(pairKey(o.t)); if (!hit) continue; const n = pre + cost(o.y, hit.u, M(hit.c.alg)); if (!best || n < best.n) best = { n, ...hit, y: o.y, t: o.t, out }; } };
+    look(s, 0, null);
+    if (!best) for (const o of open) for (const u of U) for (const g of GROUPS) look(C.apply(C.apply(o.t, u), M(g)), cost(o.y, u) + 3, { y: o.y, u, g });
+    return best;
+  }
+  function solve(start, full = false) {
+    let s = start.slice(); const steps = [], plan = full ? PLANS.full : PLANS.fast;
+    const add = (stage, title, see, focus, parts) => { parts = parts.filter(p => p.moves.length); for (const p of parts) s = C.apply(s, p.moves); if (parts.length) steps.push({ stage, title, see, focus, parts }); };
+    const upright = stage => { const m = C.turnsTo(s, 'U', C.orient(s, 'U', 'F')[22]).filter(x => x[0] !== 'y'); if (m.length) add(stage, '把黃色中心轉回上面', '剛才的公式會讓整顆方塊換方向，先轉回黃色朝上。', [], [{ label: '整顆翻過來', moves: m }]); };
+    if (C.isSolved(s)) return { steps, end: s };
+    for (const st of L.solve(s).steps) { if (st.stage > 1) break; steps.push(st); for (const p of st.parts) s = C.apply(s, p.moves); }
+    while (!K.reached(3, s)) {
+      const b = nextPair(s), f = b.t[22], r = b.t[13], corner = C.sort(b.t[31] + f + r), edge = C.sort(f + r), who = `1 是${C.zh(b.t[31] + f + r)}角塊，2 是${C.zh(f + r)}邊塊。`;
+      if (b.out) add(2, `先取出${C.zh(f + r)}這一組`, `${who}有一塊卡在別的槽裡，先做一組把它帶到頂層。`, [corner, edge], [{ label: '把卡住的槽轉到右前方', moves: b.out.y }, { label: '先轉 U', moves: b.out.u }, { label: '帶到頂層', moves: M(b.out.g) }]);
+      add(2, `${C.zh(f + r)}這一組：${b.c.name}`, `${who}${b.u.length ? '擺好後 ' : ''}${b.c.see}`, [corner, edge], [{ label: '把空位轉到右前方', moves: b.y }, { label: `轉 U 擺好：${top(SPOTS[b.c.id])}`, moves: b.u, to: SPOTS[b.c.id] }, ...b.c.parts.map(p => ({ label: p.label, moves: M(p.alg), to: p.to }))]);
+    }
+    const look = (stage, set, cases) => {
+      if (GOALS[set](s)) return; const f = find(set, cases, s), c = f.c;
+      add(stage, c.name || c.id, c.see || `在公式庫的「${c.group}」。`, [], [{ label: '轉 U 擺好', moves: f.u }, { label: c.alg, moves: M(c.alg) }]); upright(stage);
+    };
+    if (full) { look(3, 'oll', A.OLL); look(4, 'pll', A.PLL); } else { look(3, 'cross', EO); look(4, 'oll', CO); look(5, 'corners', CP); look(6, 'pll', EP); }
+    add(plan.length - 1, '對齊頂層', '頂層已經排好，只差轉到和下面兩層對齊。', [], [{ label: '對齊', moves: C.isSolved(s) ? [] : aligned(s) }]);
+    return { steps, end: s };
+  }
+
   // ── 計時器成績 ── 每筆 {t 毫秒, pen: '' | '+2' | 'DNF'}
   const value = r => r.pen === 'DNF' ? Infinity : r.t + (r.pen === '+2' ? 2000 : 0);
   // 最近 n 次去掉最快和最慢各一次的平均；次數不夠回傳 null
@@ -145,6 +191,6 @@ const Speed = (() => {
     const v = list.slice(-n).map(value).sort((a, b) => a - b).slice(1, -1); return v.reduce((a, b) => a + b, 0) / v.length;
   }
   const show = ms => ms === null || ms === undefined ? '－' : ms === Infinity ? 'DNF' : ms >= 60000 ? `${Math.floor(Math.floor(ms / 10) / 6000)}:${(Math.floor(ms / 10) % 6000 / 100).toFixed(2).padStart(5, '0')}` : (Math.floor(ms / 10) / 100).toFixed(2);
-  return { LEVELS, PAIRS, GOALS, finished, hint, make, find, M, value, average, show };
+  return { LEVELS, PAIRS, PLANS, solve, GOALS, finished, hint, make, find, M, value, average, show };
 })();
 if (typeof module !== 'undefined') module.exports = Speed;

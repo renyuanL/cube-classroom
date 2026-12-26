@@ -53,7 +53,8 @@ dialog{border:0;border-radius:16px;background:var(--bg);color:var(--ink);padding
 .face button.err{box-shadow:0 0 0 3px #15090f,0 0 0 6px var(--field);z-index:1}
 .face button:disabled{opacity:1;color:#15090f;font-size:13px;line-height:1}
 .face button[data-c=L]:disabled,.face button[data-c=B]:disabled{color:#fff}
-#stages{list-style:none;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+#method button{line-height:1.3;padding-block:8px}#method small{display:block;font:500 13px Rubik,"Noto Sans TC",sans-serif}
+#stages{list-style:none;display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));gap:4px}
 #stages button{width:100%;height:100%;padding:6px 2px;font-size:13px;line-height:1.25;border-radius:8px}
 #stages button.done{background:var(--field)}#stages button[aria-current]{background:var(--main);color:var(--on);font-weight:700}
 #lesson{display:grid;gap:14px}.goal{color:var(--mute)}.see{font-size:18px}

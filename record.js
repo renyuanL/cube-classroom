@@ -12,13 +12,16 @@ const Records = (() => {
   };
   // 54 格的標記，每格最多 4 個字；格式不對就當作沒有
   const cleanMarks = m => Array.from({ length: 54 }, (_, i) => Array.isArray(m) && m.length === 54 ? [...String(m[i] ?? '').replace(/[\x00-\x1f\x7f]/g, '')].slice(0, 4).join('') : '');
+  // 解法有三種：basic 新手、fast 進階、full 完整公式。舊存檔沒有寫，就是新手解法
+  const METHODS = ['basic', 'fast', 'full'], S = () => node ? require('./speed.js') : Speed;
+  const plan = (state, method) => method === 'basic' ? L.solve(state) : S().solve(state, method === 'full'), stages = method => method === 'basic' ? L.STAGES : S().PLANS[method];
   const total = steps => steps.reduce((n, s) => n + s.parts.reduce((k, p) => k + p.moves.length, 0), 0);
 
-  function make({ name, state, marks, steps, pos = 0, savedAt = Date.now() }) {
-    const list = steps || ([...state].includes('.') ? [] : L.solve([...state]).steps);
+  function make({ name, state, marks, steps, method = 'basic', pos = 0, savedAt = Date.now() }) {
+    const list = steps || ([...state].includes('.') ? [] : plan([...state], method).steps);
     return {
-      kind: KIND, version: 1, name, savedAt, state: [...state].join(''), ...(marks?.some(Boolean) ? { marks: [...marks] } : {}), pos, total: total(list),
-      solution: list.map(s => ({ stage: s.stage, title: s.title, see: s.see, focus: s.focus, parts: s.parts.map(p => ({ label: p.label, moves: p.moves.join(' ') })) })),
+      kind: KIND, version: 1, name, savedAt, state: [...state].join(''), ...(marks?.some(Boolean) ? { marks: [...marks] } : {}), pos, total: total(list), ...(method === 'basic' ? {} : { method }),
+      solution: list.map(s => ({ stage: s.stage, title: s.title, see: s.see, focus: s.focus, parts: s.parts.map(p => ({ label: p.label, moves: p.moves.join(' '), ...(p.to ? { to: p.to } : {}) })) })),
     };
   }
 
@@ -29,24 +32,25 @@ const Records = (() => {
     const marks = cleanMarks(r.marks), blank = state.includes('.');
     let ok = false; try { C.turnsTo(state, 'U', 'F'); ok = blank || C.check(state).ok; } catch { /* 中心顏色不對 */ }
     if (!ok) throw new Error('存檔裡的方塊狀態不能還原，檔案可能被改過。');
+    const method = METHODS.includes(r.method) ? r.method : 'basic';
     let steps, kept = true;
     if (blank) steps = []; // 有灰色格就沒有解法
     else try {
       const text = v => String(v ?? '').slice(0, 300);
       steps = r.solution.map(s => ({
         stage: s.stage, title: text(s.title), see: text(s.see), focus: s.focus.map(String),
-        parts: s.parts.map(p => ({ label: text(p.label), moves: C.parse(p.moves) })),
+        parts: s.parts.map(p => ({ label: text(p.label), moves: C.parse(p.moves), ...(Array.isArray(p.to) ? { to: p.to.filter(Number.isInteger) } : {}) })),
       }));
       const end = C.apply(state, steps.flatMap(s => s.parts.flatMap(p => p.moves)));
-      const shaped = steps.every((s, i) => Number.isInteger(s.stage) && s.stage >= (steps[i - 1]?.stage ?? 0) && s.stage < L.STAGES.length && s.parts.length && s.parts.every(p => p.moves.length));
+      const shaped = steps.every((s, i) => Number.isInteger(s.stage) && s.stage >= (steps[i - 1]?.stage ?? 0) && s.stage < stages(method).length && s.parts.length && s.parts.every(p => p.moves.length));
       if (!shaped || !C.isSolved(end)) throw 0;
-    } catch { steps = L.solve(state).steps; kept = false; }
+    } catch { steps = plan(state, method).steps; kept = false; }
     const n = total(steps);
     return {
       id: id(state, marks), marks, name: String(r.name || '未命名').slice(0, 40), savedAt: Number.isFinite(r.savedAt) ? r.savedAt : 0,
-      state: r.state, steps, total: n, pos: kept && Number.isInteger(r.pos) ? Math.max(0, Math.min(r.pos, n)) : 0,
+      state: r.state, steps, method, total: n, pos: kept && Number.isInteger(r.pos) ? Math.max(0, Math.min(r.pos, n)) : 0,
     };
   }
-  return { id, make, read, cleanMarks };
+  return { id, make, read, cleanMarks, plan, stages, METHODS };
 })();
 if (typeof module !== 'undefined') module.exports = Records;

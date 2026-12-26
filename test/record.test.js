@@ -24,4 +24,11 @@ assert.equal(R.id(good.state, Array(54).fill('')), C.orient([...good.state], 'U'
 assert(!/[^\w-]/.test(R.id(part, marks)));
 assert.deepEqual(R.read({ ...good, marks: 'x' }).marks, Array(54).fill('')); assert.equal(R.read({ ...good, marks: Array(54).fill('<b>12345') }).marks[0], '<b>1');
 assert.throws(() => R.read({ ...good, state: '.'.repeat(54) }));
+// 進階解法：連同對位的位置一起存，讀回來一樣；解法壞了就用同一種解法重算
+for (const method of ['fast', 'full']) for (let i = 0; i < 20; i++) {
+  const s = C.apply(C.SOLVED, C.scramble()), { steps } = R.plan(s, method), f = JSON.parse(JSON.stringify(R.make({ name: 'x', state: s, steps, method, pos: 9 }))), b = R.read(f);
+  assert.equal(b.method, method); assert.equal(b.pos, 9); assert.deepEqual(JSON.parse(JSON.stringify(b.steps)), JSON.parse(JSON.stringify(steps)));
+  const c = R.read({ ...f, solution: 'x' }); assert.equal(c.method, method); assert.equal(c.pos, 0); assert(c.steps.length);
+}
+assert.equal(R.read(good).method, 'basic'); assert.equal(R.read({ ...good, method: 'x' }).method, 'basic');
 console.log('存檔格式測試通過');

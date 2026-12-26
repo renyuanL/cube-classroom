@@ -52,3 +52,19 @@ assert.equal(S.average(r(1, 2, 3, 4), 5), null); assert.equal(S.average(r(9, 1, 
 { const l = r(10, 11, 12, 13, 14); l[0].pen = 'DNF'; assert.equal(S.average(l, 5), 13000 - 0 * 1); l[1].pen = 'DNF'; assert.equal(S.average(l, 5), Infinity); }
 assert.equal(S.show(61239), '1:01.23'); assert.equal(S.show(9999), '9.99'); assert.equal(S.show(125000), '2:05.00'); assert.equal(S.show(Infinity), 'DNF');
 console.log(`${n} 題全部正確，最慢 ${slow} 毫秒`);
+// 「跟著還原」的進階解法：任何打亂、任何拿法都要還原，段落照順序，而且比新手解法短
+{ const L = require('../solver.js'), len = steps => steps.reduce((n, st) => n + st.parts.reduce((k, p) => k + p.moves.length, 0), 0), sum = [0, 0, 0], N = +process.argv[2] || 400; let max = 0, out = 0, slowest = 0;
+  const HOLDS = [...C.FACES].flatMap(a => [...C.FACES].map(b => [a, b])).filter(([a, b]) => a !== b && C.FACES[(C.FACES.indexOf(a) + 3) % 6] !== b);
+  for (let i = 0; i < N; i++) {
+    const start = C.apply(C.orient(C.SOLVED, ...HOLDS[i % 24]), C.scramble(i % 5 ? 25 : i % 25 + 1));
+    sum[0] += len(L.solve(start).steps);
+    [false, true].forEach((full, k) => {
+      const t = process.hrtime.bigint(), { steps } = S.solve(start, full), plan = full ? S.PLANS.full : S.PLANS.fast; slowest = Math.max(slowest, Number(process.hrtime.bigint() - t) / 1e6);
+      assert(C.isSolved(C.apply(start, steps.flatMap(st => st.parts.flatMap(p => p.moves)))));
+      steps.forEach((st, j) => { assert(st.title && st.see && st.stage < plan.length && st.stage >= (steps[j - 1]?.stage ?? 0) && st.parts.every(p => p.moves.length && !/undefined/.test(p.label))); if (/先取出/.test(st.title)) out++; });
+      assert(steps.filter(st => st.stage === 2).length <= 8); if (full) for (const g of [3, 4]) assert(steps.filter(st => st.stage === g && !/對齊|轉回/.test(st.title)).length <= 1);
+      sum[k + 1] += len(steps); max = Math.max(max, len(steps));
+    });
+  }
+  for (const full of [false, true]) assert.equal(S.solve(C.SOLVED, full).steps.length, 0);
+  console.log(`進階解法 ${N} 組全部還原；平均 新手 ${sum.map(v => (v / N).toFixed(0)).join('、進階 ').replace(/、進階 (\d+)$/, '、完整公式 $1')} 步，最多 ${max} 步，取出卡住的塊 ${out} 次，最慢 ${slowest.toFixed(0)} 毫秒`); }
