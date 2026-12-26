@@ -55,7 +55,24 @@ glass.forEach(place);
 // 直接看得到的三面（鏡子的對面）各罩一片透明外框，寫上那一面的名稱。名稱放在遠離視線的角落，不擋貼紙
 const PANE = 2; // 外框到中心的距離，也是外框的半邊長（單位：一小塊），和 style.css 的 .pane 一致
 const panes = glass.map(() => { const el = document.createElement('div'), name = document.createElement('span'); el.className = 'pane'; el.setAttribute('aria-hidden', 'true'); el.append(name); cubeEl.append(el); return { el, name }; });
+// F2L 的位置號碼 1 到 10，寫在外框的邊上，固定在空間裡：1 是右前方的角塊槽，2 是邊塊槽，3 到 10 是頂層一圈
+const COORD = ['DFR', 'FR', 'URF', 'UR', 'UBR', 'UB', 'ULB', 'UL', 'UFL', 'UF'];
+const coords = COORD.map((_, i) => { const el = document.createElement('span'); el.className = 'coord'; el.hidden = true; el.textContent = i + 1; el.setAttribute('aria-hidden', 'true'); cubeEl.append(el); return el; });
+function placeCoords(eye) {
+  const seen = f => Cube.dot(eye, NORMAL[f]) > 0, up = seen('U'), k = [0, 1, 2];
+  COORD.forEach((name, i) => {
+    const sides = [...name].filter(f => f !== 'U' && f !== 'D'), away = sides.filter(f => !seen(f)), slot = i < 2;
+    // 先在方塊邊緣找到要標的點：看得到的邊就在邊上，背對視線的邊往外挪到方塊旁邊
+    const out = !away.length ? '' : away.find(f => f === 'L' || f === 'R') || away[0], p = [0, slot ? (i ? 0 : out ? -1 : -1.75) : up ? 1.5 : 1.4, 0];
+    for (const f of sides) k.forEach(a => p[a] += NORMAL[f][a] * (f === out ? 1.9 : out && !slot && up ? 1 : 1.5));
+    const hide = slot ? away.length === 2 : !up && away.length === sides.length;
+    // 再沿著視線推到外框前面，所以看起來會對準那一格，又不會被外框的線切到；字永遠正對著人
+    coords[i].classList.toggle('off', hide); coords[i].style.transform = `${at3(p.map((v, a) => v + eye[a] * 1.2))} rotateY(${-ry}deg) rotateX(${-rx}deg)`;
+  });
+}
 function frame(eye) {
+  placeCoords(eye);
+
   glass.forEach((m, i) => {
     const { el, name } = panes[i], f = OPP(m.face);
     if (el.dataset.f !== f) { el.dataset.f = f; name.textContent = sideText(f); el.style.transform = `${at3(NORMAL[f].map(v => v * PANE))} ${FACE_CSS[f]}`; }
@@ -131,18 +148,15 @@ function pairView() {
   for (const n of [...Cube.CORNERS, ...Cube.EDGES]) if (Cube.pieceAt(state, n).includes('U')) Cube.cells(n).forEach(i => dim.add(i));
   return { at, dim };
 }
-// 頂層的位置號碼 3 到 10：貼在貼紙上方，固定在空間裡，不跟著轉。to 是現在這一步要把 1、2 轉到的位置
-const COORD = [7, 6, 5, 8, 0, 4, 9, 10, 3], coords = document.createElement('div');
-coords.className = 'coords'; coords.hidden = true; coords.setAttribute('aria-hidden', 'true'); coords.innerHTML = COORD.map(n => `<i>${n ? `<s>${n}</s>` : ''}</i>`).join('');
-coords.style.transform = `${at3([0, 1.53, 0])} ${FACE_CSS.U}`; cubeEl.append(coords);
+// 現在這一步要把 1、2 轉到的位置
 function goalSpots() {
   const h = course.mode === 'drill' && drill.hint, parts = course.mode === 'demo' ? lesson.steps[currentStep()]?.parts : h?.open ? h.step.parts : null; if (!parts) return [];
   let at = course.mode === 'demo' ? pos - lesson.bounds[currentStep()] : Course.along(h.start, h.moves, state).at; if (at < 0) return [];
   for (const p of parts) { if (at < p.moves.length) return p.to || []; at -= p.moves.length; } return [];
 }
 function drawCoords(pair) {
-  coords.hidden = !pair; if (!pair) return; const goal = goalSpots();
-  [...coords.children].forEach((el, i) => { el.className = `${pair.at[i] ? 'small' : ''} ${COORD[i] > 2 && goal.includes(COORD[i]) ? 'goal' : ''}`; });
+  const goal = pair ? goalSpots() : [];
+  coords.forEach((el, i) => { el.hidden = !pair; el.classList.toggle('goal', i > 1 && goal.includes(i + 1)); });
 }
 function paint() {
   const pair = pairView(); drawCoords(pair);
@@ -678,7 +692,7 @@ const pairThumb = i => { const s = ready(examples[i]), at = digits(s, pairOf(s))
 function gridHTML(lv) {
   const cell = (tone, diff) => { const i = lv.cases.findIndex(c => c.tone === tone && c.diff === diff), c = lv.cases[i]; return `<td><button data-demo="${i}" aria-pressed="${course.pick === i && course.mode === 'demo'}" aria-label="${c.name}，${c.first || '直接放'}">${thumb(i)}<b>${c.first || '直接放'}</b><small>${c.id}</small></button></td>`; };
   const ring = [7, 6, 5, 8, '', 4, 9, 10, 3].map(n => `<i data-c="${n ? '.' : 'U'}">${n}</i>`).join('');
-  return `<div class="ring"><span aria-hidden="true">${ring}</span><p>頂層的位置編號，3D 方塊上也有標。下方是前面，3 在空位的正上方。${lv.grid === 'left' ? '這一關從 1 往<b>順時針</b>方向數，例如 9 到 6 相差 3。' : '從 1 往<b>逆時針</b>方向數，例如 5 到 8 相差 3，10 的下一格是 3。'}</p></div>
+  return `<div class="ring"><span aria-hidden="true">${ring}</span><p>頂層的位置編號，也標在 3D 方塊的外框上。下方是前面，3 在空位的正上方；空位本身是位置 1（角塊）和 2（邊塊）。${lv.grid === 'left' ? '這一關從 1 往<b>順時針</b>方向數，例如 9 到 6 相差 3。' : '從 1 往<b>逆時針</b>方向數，例如 5 到 8 相差 3，10 的下一格是 3。'}</p></div>
     <table class="nine"><thead><tr><th>相差</th>${['同色', '異色', '白色'].map(t => `<th>${t}</th>`).join('')}</tr></thead><tbody>${[1, 3, 5].map(d => `<tr><th>${d}</th>${['同色', '異色', '白色'].map(t => cell(t, d)).join('')}</tr>`).join('')}</tbody></table>`;
 }
 const thumb = i => { if (level().pair) return pairThumb(i); const v = level().view || (level().set === 'f2l' && 'iso'); return !v ? '' : v === 'iso' ? isoView(ready(examples[i])) : topView(ready(examples[i]), v === 'top'); };
@@ -706,7 +720,7 @@ function demoHTML() {
   const { steps, flat, bounds } = lesson, k = currentStep(), st = steps[k], i = course.pick, c = level().cases[i], lib = level().kind === 'lib', name = c.name || c.id;
   const again = `<button data-demo="${i}">換一個例子</button>${lib ? `<button data-know="${i}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button><button class="main" data-pool="${i}">練這一種</button>` : '<button class="main" data-round="0">我來練習</button>'}`;
   if (!st) return `<h2>示範完成</h2><p>「${name}」就是這樣做。</p><div class="row"><button data-p="0">再看一次</button>${again}</div>`;
-  return `<p class="goal">示範：${name}${steps.length > 1 ? `（第 ${k + 1} 小步，共 ${steps.length} 小步）` : ''}。按下面的「下一步」或「自動播放」。${level().pair ? '方塊上粉紅色的格子，是下一步要把 1、2 轉到的位置。' : ''}</p><h2>${st.title}</h2><p class="see">${st.see}</p>${partsHTML(st.parts, bounds[k], pos)}<p id="say" aria-live="polite"></p><div class="row">${again}</div>`;
+  return `<p class="goal">示範：${name}${steps.length > 1 ? `（第 ${k + 1} 小步，共 ${steps.length} 小步）` : ''}。按下面的「下一步」或「自動播放」。${level().pair ? '外框上變成黑底的號碼，是下一步要把 1、2 轉到的位置。' : ''}</p><h2>${st.title}</h2><p class="see">${st.see}</p>${partsHTML(st.parts, bounds[k], pos)}<p id="say" aria-live="polite"></p><div class="row">${again}</div>`;
 }
 function drillHTML() {
   if (drill.pool) return poolDrill();

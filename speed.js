@@ -49,7 +49,7 @@ const Speed = (() => {
     parts.push(...end ? [{ label: '結尾：放進去', alg: ENDS[to][0] }] : PARTS[to]);
     PARTS[id] = parts;
     const alg = parts.map(p => p.alg).join(' '), s = C.apply(C.orient(C.SOLVED, 'U', 'B'), C.expand(`(${alg})^(-1)`)), W = s[31], front = s[22], right = s[13];
-    const at = p => SPOT.findIndex(q => C.pieceAt(s, q) === C.sort(p)) + 1, c = at(W + front + right), e = at(front + right), spot = n => n > 2 ? `在 ${n}` : '在槽裡'; SPOTS[id] = [c, e];
+    const at = p => SPOT.findIndex(q => C.pieceAt(s, q) === C.sort(p)) + 1, c = at(W + front + right), e = at(front + right), spot = n => n > 2 ? `在 ${n}` : `在槽裡的位置 ${n}`; SPOTS[id] = [c, e];
     const facing = (n, color) => C.STICKERS[C.cells(SPOT[n - 1]).find(i => s[i] === color)].face, up = (n, set) => set.find(x => facing(n, x) === 'U');
     const cu = c > 1 && up(c, [W, front, right]), eu = e > 2 && up(e, [front, right]), left = eu === right, off = e === 2 && facing(2, front) !== 'F';
     const diff = cu && eu && ((left ? c - e : e - c) + 8) % 8, tone = cu && (cu === W ? '白色' : eu ? (cu === eu ? '同色' : '異色') : cu === front ? '前面同色' : '右面同色');
