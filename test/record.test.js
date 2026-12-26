@@ -15,4 +15,13 @@ assert.throws(() => R.read({ ...good, state: twisted.join('') }));
 for (const solution of [undefined, [], [{ stage: 0, title: 'x', see: 'x', focus: [], parts: [{ label: '', moves: 'R' }] }], 'x']) { // 壞掉的解法要重算
   const r = R.read({ ...good, solution, pos: 5 }); assert.deepEqual(r.steps, L.solve([...good.state]).steps); assert.equal(r.pos, 0);
 }
+// 灰色格與標記
+const part = [...good.state].map((c, i) => i % 3 || i % 9 === 4 ? c : '.'), marks = Array(54).fill(''); marks[4] = '0'; marks[7] = '頂邊'; marks[53] = '12';
+const p = R.read(JSON.parse(JSON.stringify(R.make({ name: '圖樣', state: part, marks }))));
+assert.equal(p.state, part.join('')); assert.deepEqual(p.marks, marks); assert.equal(p.total, 0);
+assert.equal(R.id(part, marks), R.id(C.apply(part, ['x', 'y']), C.apply(marks, ['x', 'y']))); assert.notEqual(R.id(part, marks), R.id(part));
+assert.equal(R.id(good.state, Array(54).fill('')), C.orient([...good.state], 'U', 'F').join('')); // 沒有標記的舊存檔代號不變
+assert(!/[^\w-]/.test(R.id(part, marks)));
+assert.deepEqual(R.read({ ...good, marks: 'x' }).marks, Array(54).fill('')); assert.equal(R.read({ ...good, marks: Array(54).fill('<b>12345') }).marks[0], '<b>1');
+assert.throws(() => R.read({ ...good, state: '.'.repeat(54) }));
 console.log('存檔格式測試通過');

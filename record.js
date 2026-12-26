@@ -3,25 +3,35 @@ const Records = (() => {
   const node = typeof module !== 'undefined', C = node ? require('./cube.js') : Cube, L = node ? require('./solver.js') : Lesson;
   const KIND = 'cube-classroom';
   // 同一顆方塊不管拿法都得到同一個代號，所以重複儲存會更新原本的存檔
-  const id = state => C.orient([...state], 'U', 'F').join('');
+  // 有標記時，標記不同就算不同的存檔。灰色格在代號裡寫成 _
+  const id = (state, marks) => {
+    const t = C.turnsTo([...state], 'U', 'F'), base = C.apply([...state], t).join('').replace(/\./g, '_');
+    if (!marks?.some(Boolean)) return base;
+    let h = 2166136261; for (const c of JSON.stringify(C.apply(marks, t))) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+    return `${base}-${h.toString(16)}`;
+  };
+  // 54 格的標記，每格最多 4 個字；格式不對就當作沒有
+  const cleanMarks = m => Array.from({ length: 54 }, (_, i) => Array.isArray(m) && m.length === 54 ? [...String(m[i] ?? '').replace(/[\x00-\x1f\x7f]/g, '')].slice(0, 4).join('') : '');
   const total = steps => steps.reduce((n, s) => n + s.parts.reduce((k, p) => k + p.moves.length, 0), 0);
 
-  function make({ name, state, steps, pos = 0, savedAt = Date.now() }) {
-    const list = steps || L.solve([...state]).steps;
+  function make({ name, state, marks, steps, pos = 0, savedAt = Date.now() }) {
+    const list = steps || ([...state].includes('.') ? [] : L.solve([...state]).steps);
     return {
-      kind: KIND, version: 1, name, savedAt, state: [...state].join(''), pos, total: total(list),
+      kind: KIND, version: 1, name, savedAt, state: [...state].join(''), ...(marks?.some(Boolean) ? { marks: [...marks] } : {}), pos, total: total(list),
       solution: list.map(s => ({ stage: s.stage, title: s.title, see: s.see, focus: s.focus, parts: s.parts.map(p => ({ label: p.label, moves: p.moves.join(' ') })) })),
     };
   }
 
   // 讀回存檔並驗證。狀態不合法就丟出錯誤；解法不能真的還原時重新計算。
   function read(r) {
-    if (r?.kind !== KIND || typeof r.state !== 'string' || !/^[URFDLB]{54}$/.test(r.state)) throw new Error('這不是魔術方塊教室的存檔。');
+    if (r?.kind !== KIND || typeof r.state !== 'string' || !/^[URFDLB.]{54}$/.test(r.state)) throw new Error('這不是魔術方塊教室的存檔。');
     const state = [...r.state];
-    let ok = false; try { ok = C.check(state).ok; } catch { /* 中心顏色不對 */ }
+    const marks = cleanMarks(r.marks), blank = state.includes('.');
+    let ok = false; try { C.turnsTo(state, 'U', 'F'); ok = blank || C.check(state).ok; } catch { /* 中心顏色不對 */ }
     if (!ok) throw new Error('存檔裡的方塊狀態不能還原，檔案可能被改過。');
     let steps, kept = true;
-    try {
+    if (blank) steps = []; // 有灰色格就沒有解法
+    else try {
       const text = v => String(v ?? '').slice(0, 300);
       steps = r.solution.map(s => ({
         stage: s.stage, title: text(s.title), see: text(s.see), focus: s.focus.map(String),
@@ -33,10 +43,10 @@ const Records = (() => {
     } catch { steps = L.solve(state).steps; kept = false; }
     const n = total(steps);
     return {
-      id: id(state), name: String(r.name || '未命名').slice(0, 40), savedAt: Number.isFinite(r.savedAt) ? r.savedAt : 0,
+      id: id(state, marks), marks, name: String(r.name || '未命名').slice(0, 40), savedAt: Number.isFinite(r.savedAt) ? r.savedAt : 0,
       state: r.state, steps, total: n, pos: kept && Number.isInteger(r.pos) ? Math.max(0, Math.min(r.pos, n)) : 0,
     };
   }
-  return { id, make, read };
+  return { id, make, read, cleanMarks };
 })();
 if (typeof module !== 'undefined') module.exports = Records;

@@ -38,7 +38,7 @@
       <h2>轉轉看</h2>
       <p>拖曳方塊上的貼紙可以轉動那一層，拖曳旁邊的空白處可以換角度。也可以用下面的按鈕。整顆轉過以後，按「回到原視角」就會轉回原來的拿法。</p>
       <div id="moves"><div><h3>轉一層</h3><div class="keys" id="layers"></div></div><div><h3>整顆方塊轉</h3><div class="keys" id="wholes"></div></div></div>
-      <div class="row"><button id="undo">復原一步</button><button id="reset">恢復完成狀態</button><button id="random">隨機打亂</button></div>
+      <div class="row"><button id="undo">復原一步</button><button id="tobase">回到開始的樣子</button><button id="reset">恢復完成狀態</button><button id="random">隨機打亂</button></div>
       <form id="scramble"><label for="seq">照公式轉</label>
         <textarea id="seq" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例如 R U R' U'"></textarea>
         <div id="grip" role="separator" aria-orientation="horizontal" aria-label="拖曳調整輸入框高度" tabindex="0"></div>
@@ -56,16 +56,25 @@
           <li><button type="button" data-text="A = R U R' U'   # 替這四步取名叫 A&#10;C = A F A^(-1)  # 名稱可以再組合&#10;A^2 C           # 沒有 = 的行才會執行">A = R U R' U'</button> 命名、組合與註解</li>
           <li><button type="button" id="mine">頂層四條公式</button> 頂十字、頂全面、頂邊角、頂3邊</li>
         </ul></details></form>
+      <p class="goal" id="freenote"></p>
       <button class="main" data-go="learn">教我還原這個方塊</button>
     </div>
     <div id="p-fill" role="tabpanel" aria-labelledby="tab-fill">
       <h2>照著手上的方塊填色</h2>
-      <p>拿法：<b id="fillhold"></b>。先選顏色，再點格子，展開圖、3D 方塊和鏡子裡的格子都能點。填錯時選灰色的「清空」，再點那一格就會變回灰色。</p>
+      <p>拿法：<b id="fillhold"></b>。展開圖、3D 方塊和鏡子裡的格子都能點。不想管的格子可以留灰色，一樣能拿去自由轉動。</p>
+      <div class="seg" id="fillmode" role="radiogroup" aria-label="點格子時要做什麼"><button role="radio" data-mode="color">填顏色</button><button role="radio" data-mode="mark">加標記</button></div>
       <div id="palette" role="radiogroup" aria-label="顏色"></div>
+      <div id="marker" hidden>
+        <div class="seg" id="marktools" role="radiogroup" aria-label="標記種類"><button role="radio" data-tool="number">數字遞增</button><button role="radio" data-tool="text">文字</button><button role="radio" data-tool="erase">擦掉</button></div>
+        <div class="row" id="marknum"><label for="nextno">下一個數字</label><input id="nextno" type="number" min="0" max="999" inputmode="numeric" autocomplete="off"><button id="from0">從 0 開始</button><button id="from1">從 1 開始</button></div>
+        <div class="row" id="marktext"><label for="marktxt">要寫的文字</label><input id="marktxt" maxlength="4" autocomplete="off" placeholder="例如 A"></div>
+        <p id="marktip" role="status"></p>
+      </div>
       <div id="net"></div>
       <p id="fillmsg" role="status"></p>
       <div class="row"><button id="autofill">隨機填滿空格</button></div>
-      <div class="row"><button id="fillundo">復原一步</button><button id="clear">全部清空</button><button id="full">填成完成狀態</button></div>
+      <div class="row"><button id="fillundo">復原一步</button><button id="clear">全部清空</button><button id="full">填成完成狀態</button><button id="markclear">清除所有標記</button></div>
+      <button data-go="free">拿去自由轉動</button>
       <button class="main" id="fillgo" data-go="learn">教我還原這個方塊</button>
       <div class="row"><button id="fillsave" data-lib="save">儲存這個方塊</button><button data-lib="open">開啟存檔</button></div>
     </div>

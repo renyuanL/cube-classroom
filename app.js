@@ -6,6 +6,13 @@ let freeLog = [], fillLog = [], lesson = null, pos = 0, playing = false, animati
 // lesson = {start, steps, flat:[{move, step, part}], bounds:[每步第一個轉法的位置]}
 
 /* ── 3D 方塊 ── */
+let marks = Array(54).fill(''); // 使用者寫在貼紙上的數字或文字，跟著貼紙一起移動；課程的方塊沒有標記
+const spin = moves => { state = Cube.apply(state, moves); if (!inCourse()) marks = Cube.apply(marks, moves); };
+const regrip = () => spin(Cube.turnsTo(state, hold.top, hold.front)); // 整顆轉回目前的拿法
+const custom = () => state.includes('.') || marks.some(Boolean); // 有灰色格或標記的方塊
+// 字的大小：全形字算 1，其他算 0.62，讓整段字剛好放進一格
+const markSize = t => Math.min(.62, .84 / ([...t].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 1 : .62), 0) || 1));
+const darkCell = c => c === 'L' || c === 'B'; // 紅、藍底用白字
 let mirrors = true; // 三面鏡子
 const HOLD = { top: 'U', front: 'B' }; // 預設拿法：黃上、藍前（右面就是紅）
 let hold = { ...HOLD }, angle = {}; // angle：使用者記住的觀看角度，有鏡子、沒鏡子各一組
@@ -65,7 +72,10 @@ function reflect() {
       quad(f, .505); g.fillStyle = '#15090f'; g.fill();
       if (f.i < 0) continue;
       const b = stickerEl[f.i]; quad(f, .43); g.fillStyle = g.strokeStyle = COLOR[b.dataset.c]; g.fill();
-      if (b.classList.contains('on')) { for (const [r, color] of [[.27, '#15090f'], [.24, '#fff'], [.17, '#15090f']]) { g.beginPath(); g.arc((Cube.dot(f.p, m.right) + HALF) * PX, (Cube.dot(f.p, m.down) + HALF) * PX, r * PX, 0, 7); g.fillStyle = color; g.fill(); } }
+      const X = (Cube.dot(f.p, m.right) + HALF) * PX, Y = (Cube.dot(f.p, m.down) + HALF) * PX, text = b.textContent;
+      if (text && Cube.dot(f.n, n) > .7) { g.save(); g.fillStyle = darkCell(b.dataset.c) ? '#fff' : '#15090f'; g.font = `700 ${markSize(text) * PX}px Rubik,"Noto Sans TC",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, X, Y + 4); g.restore(); }
+      if (b.classList.contains('on') && text) { for (const [w, color] of [[12, '#15090f'], [6, '#fff']]) { quad(f, .37); g.lineWidth = w; g.strokeStyle = color; g.stroke(); } }
+      else if (b.classList.contains('on')) { for (const [r, color] of [[.27, '#15090f'], [.24, '#fff'], [.17, '#15090f']]) { g.beginPath(); g.arc(X, Y, r * PX, 0, 7); g.fillStyle = color; g.fill(); } }
     }
     g.fillStyle = getComputedStyle(m.el).color; g.font = '700 46px "Noto Sans TC",sans-serif'; g.textBaseline = 'top'; g.fillText(SIDE_NAME[m.face], 14, 'UD'.includes(m.face) ? size - 58 : 12); // 底面的左上角會被方塊擋住
   }
@@ -104,14 +114,14 @@ rest();
 function paint() {
   const look = tab === 'learn' && lesson ? lesson.steps[currentStep()]?.focus || [] : inCourse() ? courseFocus() : [], focus = new Set();
   if (look.length) for (const n of [...Cube.CORNERS, ...Cube.EDGES, ...FACES]) { const ids = n.length > 1 ? Cube.cells(n) : [FACES.indexOf(n) * 9 + 4]; if (look.includes(Cube.sort(ids.map(i => state[i])))) ids.forEach(i => focus.add(i)); }
-  state.forEach((c, i) => { stickerEl[i].dataset.c = c; stickerEl[i].classList.toggle('on', focus.has(i) || (tab === 'fill' && badCells.includes(i))); });
+  state.forEach((c, i) => { const el = stickerEl[i], text = inCourse() ? '' : marks[i]; el.dataset.c = c; el.textContent = text; el.style.setProperty('--k', markSize(text)); el.classList.toggle('on', focus.has(i) || (tab === 'fill' && badCells.includes(i))); });
   reflect();
 }
 // 播放一個轉法的動畫，結束後才更新狀態
 function animate(move, ms) {
   const { n, has } = Cube.LAYERS[move[0]];
   const t = Cube.times(move), deg = t === 3 ? -90 : 90 * t, moving = cubies.filter(c => has(c.p));
-  const finish = () => { twist = null; state = Cube.apply(state, [move]); rest(); paint(); };
+  const finish = () => { twist = null; spin([move]); rest(); paint(); };
   if (calm.matches || document.hidden) { finish(); return Promise.resolve(); }
   animating = true;
   return new Promise(ok => {
@@ -179,9 +189,22 @@ async function doFree(move, auto) {
 }
 $('moves').onclick = e => e.target.dataset.m && doFree(e.target.dataset.m);
 $('undo').onclick = async () => { if (animating || running || !freeLog.length) return; await animate(Cube.invert(freeLog.pop()), 220); save(); drawFree(); };
-const setFree = s => { if (animating || running) return; sample = false; state = s; freeLog = []; paint(); save(); drawFree(); };
-$('reset').onclick = () => { $('seqmsg').textContent = ''; setFree(solved()); };
-$('random').onclick = () => { $('seqmsg').textContent = ''; setFree(Cube.apply(solved(), Cube.scramble())); };
+// 開始轉之前的樣子，「回到開始的樣子」會用到
+let base = null;
+const freeId = () => state.join('') + marks.join('|');
+const setFree = () => { sample = false; freeLog = []; paint(); save(); drawFree(); };
+const freshCube = moves => { // 換一顆沒有標記的方塊；原本有標記或灰色格的，留在填色頁可以復原
+  if (animating || running) return;
+  const lost = custom(); if (lost) fillLog.push(shot());
+  $('seqmsg').className = ''; $('seqmsg').textContent = lost ? '原本有標記或灰色格的方塊，可以到「填入我的方塊」按「復原一步」找回來。' : '';
+  state = Cube.apply(solved(), moves); marks = Array(54).fill(''); base = shot(); setFree();
+};
+$('reset').onclick = () => freshCube([]);
+$('random').onclick = () => { // 有標記或灰色格時，打亂的是這顆方塊本身
+  if (!custom()) return freshCube(Cube.scramble());
+  if (animating || running) return; $('seqmsg').textContent = ''; spin(Cube.scramble()); setFree();
+};
+$('tobase').onclick = () => { if (animating || running) return; $('seqmsg').textContent = ''; state = base.s.slice(); marks = base.m.slice(); setFree(); };
 // 「照公式轉」只有一個文字框，在自由轉動和兩門課程之間搬動，公式和取的名字到處都能接著用。
 // 轉過的步驟記在目前這顆方塊的紀錄裡：自由轉動、練習中的題目，或課程裡隨意轉的方塊
 let playLog = [];
@@ -207,7 +230,7 @@ $('scramble').onsubmit = async e => {
     if (!moves.length) { const n = [...vars.keys()].pop(); throw new Error(n ? `已經定義 ${n}，但還沒有要執行的公式。請在下面加一行寫 ${n}。` : "請先輸入公式，例如 R U R' U'。"); }
     preview(); if (inCourse() && course.mode === 'demo') { course.mode = 'read'; course.pick = -1; playLog = []; draw(); } // 示範到一半就輸入公式：從目前的樣子接著轉
     const log = moveLog(), d = canDrill() ? drill : null; runs.push({ log, at: log.length });
-    if (moves.length > 40) { if (d) { d.t0 ??= performance.now(); d.note = ''; } state = Cube.apply(state, moves); log.push(...moves); sample = false; paint(); if (d) settle(); save(); redraw(); }
+    if (moves.length > 40) { if (d) { d.t0 ??= performance.now(); d.note = ''; } spin(moves); log.push(...moves); sample = false; paint(); if (d) settle(); save(); redraw(); }
     else { running = true; redraw(); for (const m of moves) { if (moveLog() !== log) break; await boxTurn(m); } }
   } catch (err) { msg.className = 'bad'; msg.textContent = err.message; }
   finally { running = false; redraw(); }
@@ -217,7 +240,7 @@ let runs = []; // {log 當時的紀錄, at 執行前的長度}
 $('unrun').onclick = async () => {
   if (animating || running || !runs.length) return;
   const { log, at } = runs.pop(), back = log.slice(at).reverse().map(Cube.invert);
-  if (back.length > 40) { state = Cube.apply(state, back); log.length = at; paint(); }
+  if (back.length > 40) { spin(back); log.length = at; paint(); }
   else { running = true; for (const m of back) { if (log !== moveLog()) break; await animate(m, 160); log.pop(); } running = false; }
   save(); redraw();
 };
@@ -280,7 +303,9 @@ $('grip').onpointerdown = e => { const y = e.clientY, h = $('seq').offsetHeight;
 $('grip').onpointerup = $('grip').onpointercancel = () => { $('grip').onpointermove = null; save(); };
 $('grip').onkeydown = e => { const d = { ArrowDown: 24, ArrowUp: -24 }[e.key]; if (d) { e.preventDefault(); setBox($('seq').offsetHeight + d); save(); } };
 $('seq').onpointerup = () => save();
-const drawFree = () => { $('hold').textContent = `${ZH[state[4]]}上、${ZH[state[13]]}右、${ZH[state[22]]}前`; drawRuns(); $('undo').disabled = !freeLog.length; document.querySelector('#p-free .main').disabled = Cube.isSolved(state); };
+const drawFree = () => { $('hold').textContent = `${ZH[state[4]]}上、${ZH[state[13]]}右、${ZH[state[22]]}前`; drawRuns(); $('undo').disabled = !freeLog.length; $('tobase').disabled = !base || (base.s.join('') + base.m.join('|') === freeId());
+  const ready = Cube.check(state).ok; document.querySelector('#p-free .main').disabled = !ready || Cube.isSolved(state);
+  $('freenote').textContent = ready ? '' : state.includes('.') ? '有灰色格的方塊可以自由轉動，要填滿才能教你還原。' : '這個方塊的顏色填得不對，可以自由轉動，但不能還原。'; };
 
 /* ── 填色 ── */
 $('palette').innerHTML = [...FACES].map(f => `<button role="radio" data-c="${f}" id="pal-${f}">${ZH[f]}<small></small></button>`).join('') + '<button role="radio" data-c="." id="pal-none" aria-label="清空單一格">清空<small>單格</small></button>';
@@ -288,21 +313,41 @@ $('palette').onclick = e => { const b = e.target.closest('button'); if (b) { col
 const NET = { U: [1, 2], L: [2, 1], F: [2, 2], R: [2, 3], B: [2, 4], D: [3, 2] }, NAME = { U: '上', L: '左', F: '前', R: '右', B: '後', D: '下' };
 $('net').innerHTML = Object.entries(NET).map(([f, [r, c]]) => `<div class="face" style="grid-area:${r}/${c}">${Array.from({ length: 9 }, (_, k) =>
   `<button data-n="${FACES.indexOf(f) * 9 + k}" ${k === 4 ? 'disabled' : ''}>${k === 4 ? NAME[f] : ''}</button>`).join('')}</div>`).join('');
+// 填色頁的一步：顏色、標記和下一個數字，「復原一步」一起還原
+const shot = () => ({ s: state.slice(), m: marks.slice(), n: nextNo });
+const turned = ({ s, m, n }) => { const t = Cube.turnsTo(s, hold.top, hold.front); return { s: Cube.apply(s, t), m: Cube.apply(m, t), n }; };
+let marking = false, tool = 'number', nextNo = 1, stroke = null, needText = false; // marking：正在加標記；stroke：這一筆拖過的格子
+const cleanMark = t => [...String(t ?? '').replace(/[\x00-\x1f\x7f]/g, '').trim()].slice(0, 4).join('');
+function markCell(i, log) {
+  const text = cleanMark($('marktxt').value), v = tool === 'number' ? String(nextNo) : tool === 'text' ? text : '';
+  if (tool === 'text' && !text) { needText = true; drawFill(); return; }
+  if (stroke?.has(i) || marks[i] === v) return;
+  if (log) fillLog.push(shot());
+  stroke?.add(i); sample = false; marks = marks.slice(); marks[i] = v; if (tool === 'number') nextNo = Math.min(999, nextNo + 1); drawFill(); save();
+}
+$('fillmode').onclick = e => { const m = e.target.dataset.mode; if (m) { marking = m === 'mark'; drawFill(); } };
+$('marktools').onclick = e => { const t = e.target.dataset.tool; if (t) { tool = t; drawFill(); if (t === 'text') $('marktxt').focus(); } };
+$('nextno').oninput = () => { const n = Math.floor(+$('nextno').value); if ($('nextno').value !== '' && n >= 0 && n <= 999) nextNo = n; };
+$('nextno').onchange = () => drawFill();
+for (const n of [0, 1]) $('from' + n).onclick = () => { nextNo = n; drawFill(); };
+$('marktxt').oninput = () => { needText = false; drawFill(); };
+$('markclear').onclick = () => { fillLog.push(shot()); marks = Array(54).fill(''); drawFill(); save(); };
 function fillCell(i, log = true) {
+  if (marking) return markCell(i, log);
   if (i % 9 === 4 || state[i] === color) return;
-  if (log) fillLog.push(state.slice());
+  if (log) fillLog.push(shot());
   sample = false; state = state.slice(); state[i] = color; drawFill(); save();
 }
 let brush = false; // 按住拖曳可連續上色
-$('net').addEventListener('pointerdown', e => { const n = e.target.dataset.n; if (n && !e.target.disabled) { brush = true; fillLog.push(state.slice()); fillCell(+n, false); } });
+$('net').addEventListener('pointerdown', e => { const n = e.target.dataset.n; if (n && !e.target.disabled) { brush = true; stroke = new Set(); fillLog.push(shot()); fillCell(+n, false); } });
 $('net').addEventListener('pointermove', e => { if (!brush) return; const n = document.elementFromPoint(e.clientX, e.clientY)?.dataset?.n; if (n) fillCell(+n, false); });
-const endBrush = () => { if (!brush) return; brush = false; if (fillLog.at(-1)?.join('') === state.join('')) { fillLog.pop(); drawFill(); } }; // 沒有改到任何格子就不佔「復原一步」
+const endBrush = () => { if (!brush) return; brush = false; stroke = null; const last = fillLog.at(-1); if (last && last.s.join('') + last.m.join('|') === freeId()) { fillLog.pop(); drawFill(); } }; // 沒有改到任何格子就不佔「復原一步」
 addEventListener('pointerup', endBrush); addEventListener('pointercancel', endBrush);
 $('net').addEventListener('click', e => { if (e.detail === 0 && e.target.dataset.n) fillCell(+e.target.dataset.n); }); // 鍵盤
-const setFill = s => { fillLog.push(state.slice()); sample = false; state = s; drawFill(); save(); };
-$('clear').onclick = () => setFill(solved().map((c, i) => i % 9 === 4 ? c : '.'));
+const setFill = (s, m = marks) => { fillLog.push(shot()); sample = false; state = s; marks = m; drawFill(); save(); };
+$('clear').onclick = () => setFill(solved().map((c, i) => i % 9 === 4 ? c : '.'), Array(54).fill(''));
 $('full').onclick = () => setFill(solved());
-$('fillundo').onclick = () => { if (fillLog.length) { state = fillLog.pop(); drawFill(); save(); } };
+$('fillundo').onclick = () => { if (fillLog.length) { const b = fillLog.pop(); state = b.s; marks = b.m; nextNo = b.n; drawFill(); save(); } };
 // 隨機填滿：base 是使用者自己填的部分，done 是補好的結果；結果沒被改過就可以再抽一次
 let auto = null;
 const bigNum = n => n < 1000000n ? n.toLocaleString() : n < 100000000n ? `約 ${Math.round(Number(n) / 10000).toLocaleString()} 萬` : n < 1000000000000n ? `約 ${(Number(n) / 1e8).toFixed(1)} 億` : `超過 ${Math.floor(Number(n / 1000000000000n)).toLocaleString()} 兆`;
@@ -313,6 +358,14 @@ $('autofill').onclick = () => {
   auto = { base: base.join(''), done: next.join(''), n: base.filter(c => c === '.').length, count: ways.count };
   if (again) { state = next; drawFill(); save(); } else setFill(next); // 重抽不另記一筆，「復原一步」直接回到自己填的樣子
 };
+function drawMarks() {
+  const on = (box, key, v) => $(box).querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', b.dataset[key] === v));
+  on('fillmode', 'mode', marking ? 'mark' : 'color'); on('marktools', 'tool', tool);
+  $('palette').hidden = marking; $('marker').hidden = !marking; $('marknum').hidden = tool !== 'number'; $('marktext').hidden = tool !== 'text';
+  if (+$('nextno').value !== nextNo || $('nextno').value === '') $('nextno').value = nextNo;
+  const ask = tool === 'text' && needText; $('marktip').className = ask ? 'bad' : 'goal'; $('marktip').textContent = ask ? '請先輸入要寫上的文字。' : { number: `點一格寫上 ${nextNo}，再點下一格就會加 1。按住拖過去可以連續編號。`, text: '點一格就寫上這段文字，最多 4 個字。', erase: '點有標記的格子，就會擦掉標記，顏色不變。' }[tool];
+  $('markclear').disabled = !marks.some(Boolean);
+}
 function drawFill() {
   const r = Cube.check(state); badCells = r.cells;
   const again = auto?.done === state.join('');
@@ -325,10 +378,11 @@ function drawFill() {
   $('autofill').disabled = !r.blank && !(again && auto.count > 1n); $('autofill').textContent = again && auto.count > 1n ? '換一種填法' : '隨機填滿空格';
   for (const f of FACES) { const b = $('pal-' + f), n = state.filter(c => c === f).length; b.setAttribute('aria-checked', f === color); b.lastChild.textContent = n + '/9'; }
   $('pal-none').setAttribute('aria-checked', color === '.');
-  document.querySelectorAll('#net button').forEach(b => { const i = +b.dataset.n; b.dataset.c = state[i]; b.classList.toggle('err', badCells.includes(i)); b.setAttribute('aria-label', `${NAME[FACES[Math.floor(i / 9)]]}面第 ${i % 9 + 1} 格，${ZH[state[i]] || '未填'}`); });
+  document.querySelectorAll('#net button').forEach(b => { const i = +b.dataset.n; b.dataset.c = state[i]; b.classList.toggle('err', badCells.includes(i)); const mid = i % 9 === 4; b.disabled = mid && !marking; b.textContent = marks[i] || (mid ? NAME[FACES[(i - 4) / 9]] : ''); b.style.setProperty('--k', markSize(b.textContent)); b.classList.toggle('mid', mid && !marks[i]); b.setAttribute('aria-label', `${NAME[FACES[Math.floor(i / 9)]]}面第 ${i % 9 + 1} 格，${ZH[state[i]] || '未填'}${marks[i] ? `，標記 ${marks[i]}` : ''}`); });
+  drawMarks();
   const whole = Cube.isSolved(state); $('fillhold').textContent = `${ZH[hold.top]}色中心朝上、${ZH[hold.front]}色中心朝自己`;
   $('fillmsg').textContent = whole && !again ? '這是完成的方塊。點格子改成你手上的顏色，或先全部清空。' : r.message; $('fillmsg').className = r.ok || r.blank ? '' : 'bad';
-  $('fillgo').disabled = $('fillsave').disabled = !r.ok || whole; $('fillundo').disabled = !fillLog.length; paint();
+  $('fillgo').disabled = !r.ok || whole; $('fillsave').disabled = !state.includes('.') && (!r.ok || (whole && !custom())); $('fillundo').disabled = !fillLog.length; paint();
 }
 
 /* ── 跟著還原 ── */
@@ -341,15 +395,19 @@ function say(m) {
   return (t === 2 ? half : t === 3 ? ccw : cw)[m[0]];
 }
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`); // 存檔的文字可能來自別人的檔案
+// 教學做到第 p 個轉法時的樣子；marks 是教學開始時的標記
+function goTo(p) {
+  pos = Math.max(0, Math.min(p, lesson.flat.length)); const moves = lesson.flat.slice(0, pos).map(x => x.move);
+  state = Cube.apply(lesson.start, moves); if (lesson.marks) marks = Cube.apply(lesson.marks, moves);
+}
 function teach(start, p = 0, steps = Lesson.solve(start).steps) {
   const flat = [], bounds = [];
   steps.forEach((s, step) => { bounds.push(flat.length); s.parts.forEach((q, part) => q.moves.forEach(move => flat.push({ move, step, part }))); });
-  lesson = { start, steps, flat, bounds }; pos = Math.max(0, Math.min(p | 0, flat.length));
-  state = Cube.apply(start, flat.slice(0, pos).map(x => x.move));
+  lesson = { start, steps, flat, bounds, marks: inCourse() ? null : marks }; goTo(p | 0);
 }
 // 目前教學步驟：下一個要做的轉法屬於哪一步
 function currentStep() { return pos < lesson.flat.length ? lesson.flat[pos].step : lesson.steps.length; }
-function jump(p) { if (animating) return; playing = false; pos = Math.max(0, Math.min(p, lesson.flat.length)); state = Cube.apply(lesson.start, lesson.flat.slice(0, pos).map(x => x.move)); drawPlayer(); save(); }
+function jump(p) { if (animating) return; playing = false; goTo(p); drawPlayer(); save(); }
 async function forward() {
   if (animating || pos >= lesson.flat.length) return;
   drawSay(lesson.flat[pos].move, true);
@@ -399,7 +457,7 @@ $('lesson').onclick = e => {
   const { p, act } = e.target.dataset;
   if (p) jump(+p);
   if (animating || playing) return;
-  if (act === 'again') { teach(Cube.apply(solved(), Cube.scramble())); drawLearn(); save(); scrollTo(0, 0); }
+  if (act === 'again') { marks = Array(54).fill(''); teach(Cube.apply(solved(), Cube.scramble())); drawLearn(); save(); scrollTo(0, 0); }
   if (act === 'restart') jump(0);
   if (act === 'fill') { show('fill'); if (sample) $('clear').click(); }
 };
@@ -680,10 +738,10 @@ function resumeCourse() {
 function rehold() {
   if (tab === 'learn') { // 從目前這一小步的開頭，用新的拿法重新安排教學
     const from = lesson.bounds[currentStep()] ?? lesson.flat.length;
-    teach(held(Cube.apply(lesson.start, lesson.flat.slice(0, from).map(x => x.move))));
-  } else if (!inCourse()) { state = held(state); freeLog = []; }
-  if (inCourse()) { kept = held(kept); openLevel(course.level); }
-  fillLog = fillLog.map(held);
+    goTo(from); regrip(); teach(state);
+  } else if (!inCourse()) { regrip(); freeLog = []; }
+  if (inCourse()) { marks = Cube.apply(marks, Cube.turnsTo(kept, hold.top, hold.front)); kept = held(kept); openLevel(course.level); }
+  fillLog = fillLog.map(turned); base &&= turned(base);
 }
 function drawHold() {
   for (const [id, k] of [['picktop', 'top'], ['pickfront', 'front']]) $(id).innerHTML = [...FACES].map(f =>
@@ -715,12 +773,13 @@ const libMsg = (t, bad) => { $('libmsg').textContent = t; $('libmsg').className 
 const two = n => String(n).padStart(2, '0'), when = t => { const d = new Date(t); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`; };
 // 要存的內容：還原中存「開始時的方塊＋解法＋進度」，其他分頁存目前的方塊
 function current() {
-  if (tab === 'learn') return lesson.flat.length ? { state: lesson.start.join(''), steps: lesson.steps, pos } : null;
-  if (!Cube.check(state).ok || Cube.isSolved(state)) return null;
-  const s = state.join(''); return opened?.state === s ? { state: s, steps: opened.steps, pos: opened.pos } : { state: s, steps: Lesson.solve(state).steps, pos: 0 };
+  if (tab === 'learn') return lesson.flat.length ? { state: lesson.start.join(''), marks: lesson.marks, steps: lesson.steps, pos } : null;
+  const s = state.join(''); if (s.includes('.')) return { state: s, marks, steps: [], pos: 0 }; // 有灰色格：只存樣子，沒有解法
+  if (!Cube.check(state).ok || (Cube.isSolved(state) && !custom())) return null;
+  return { marks, ...(opened?.state === s ? { state: s, steps: opened.steps, pos: opened.pos } : { state: s, steps: Lesson.solve(state).steps, pos: 0 }) };
 }
 async function put(rec) {
-  const key = Records.id(rec.state);
+  const key = Records.id(rec.state, rec.marks);
   if (cloud) try { await cloud.doc(key).set(rec); cloudItems.set(key, rec); const m = readLocal(); if (m.delete(key)) writeLocal(m); return '已存到你的帳號'; } catch (e) {
     if (e?.code === 'quota_exceeded') throw new Error('存檔空間滿了，請先刪除不需要的存檔。');
     if (e?.code !== 'unavailable' && e?.code !== 'resource_exhausted') { cloud = null; cloudNote = 'off'; } // 這位使用者不能寫入，改存瀏覽器
@@ -730,23 +789,23 @@ async function put(rec) {
   return '已存在這個瀏覽器';
 }
 function drawLibrary() {
-  const saves = allSaves(), now = current(), same = now && saves.find(r => r.id === Records.id(now.state));
+  const saves = allSaves(), now = current(), same = now && saves.find(r => r.id === Records.id(now.state, now.marks));
   $('savename').disabled = $('savego').disabled = !now; $('savego').textContent = same ? '更新存檔' : '儲存';
   $('where').textContent = cloudNote === 'ok' ? '存檔放在你的帳號裡，換一台電腦或手機登入也看得到，其他人看不到。' : cloudNote === 'wait' ? '正在連接你的帳號…目前先顯示這個瀏覽器裡的存檔。' : '目前存在這個瀏覽器裡。要換裝置使用，請先存成檔案。';
   const face = (s, k) => `<span>${[...s.slice(k * 9, k * 9 + 9)].map(c => `<i data-c="${c}"></i>`).join('')}</span>`;
   $('saves').innerHTML = saves.map(r => `<li data-id="${r.id}"><div class="thumb" aria-hidden="true">${face(r.state, 0)}${face(r.state, 2)}${face(r.state, 1)}</div>
-    <div><b>${esc(r.name)}</b><small>${when(r.savedAt)}，解法共 ${r.total} 步，${r.pos >= r.total ? '已完成' : r.pos ? `做到第 ${r.pos} 步` : '還沒開始'}</small></div>
-    <div class="row"><button data-do="learn">${r.pos && r.pos < r.total ? '接續解法' : '看解法'}</button><button data-do="fill">載入方塊</button>${downloads || !window.claude?.use ? '<button data-do="file">存成檔案</button>' : ''}<button data-do="del" class="${sureId === r.id ? 'sure' : ''}">${sureId === r.id ? '確定刪除？' : '刪除'}</button></div></li>`).join('') || '<li><p>還沒有存檔。</p></li>';
+    <div><b>${esc(r.name)}</b><small>${when(r.savedAt)}${r.marks.some(Boolean) ? '，有標記' : ''}，${!r.total ? (r.state.includes('.') ? '有灰色格，沒有解法' : '完成的方塊') : `解法共 ${r.total} 步，`}${!r.total ? '' : r.pos >= r.total ? '已完成' : r.pos ? `做到第 ${r.pos} 步` : '還沒開始'}</small></div>
+    <div class="row">${r.total ? `<button data-do="learn">${r.pos && r.pos < r.total ? '接續解法' : '看解法'}</button>` : ''}<button data-do="fill">載入方塊</button>${downloads || !window.claude?.use ? '<button data-do="file">存成檔案</button>' : ''}<button data-do="del" class="${sureId === r.id ? 'sure' : ''}">${sureId === r.id ? '確定刪除？' : '刪除'}</button></div></li>`).join('') || '<li><p>還沒有存檔。</p></li>';
 }
 function openLibrary(saving) {
   if (animating) return; if (playing) { playing = false; drawLearn(); }
-  sureId = null; const now = current(), same = now && allSaves().find(r => r.id === Records.id(now.state));
+  sureId = null; const now = current(), same = now && allSaves().find(r => r.id === Records.id(now.state, now.marks));
   $('savename').value = same ? same.name : now ? `方塊 ${when(Date.now())}` : '';
-  libMsg(now ? '' : '目前的方塊已經完成或還沒填好，所以不能存。'); drawLibrary(); $('library').showModal();
+  libMsg(now ? '' : '目前的方塊已經完成，或顏色填得不對，所以不能存。'); drawLibrary(); $('library').showModal();
   if (saving && now) $('savename').select();
 }
 function openRecord(r, where) {
-  opened = r; sample = false; playing = false; state = [...r.state]; hold = { top: state[4], front: state[22] }; // 連同存檔時的拿法一起還原
+  opened = r; sample = false; playing = false; state = [...r.state]; marks = r.marks.slice(); hold = { top: state[4], front: state[22] }; // 連同存檔時的拿法一起還原
   freeLog = []; fillLog = [];
   if (where === 'learn') teach(state, r.pos >= r.total ? 0 : r.pos, r.steps);
   tab = where; badCells = []; draw(); save(); $('library').close(); scrollTo(0, 0);
@@ -757,7 +816,7 @@ $('saveform').onsubmit = async e => {
   e.preventDefault(); const now = current(); if (!now) return;
   const rec = Records.make({ ...now, name: $('savename').value.trim() || `方塊 ${when(Date.now())}` });
   $('savego').disabled = true; libMsg('儲存中…');
-  try { const place = await put(rec); opened = Records.read(rec); sample = false; libMsg(`「${rec.name}」${place}，包含完整解法。`); if (tab === 'learn') drawLearn(); save(); }
+  try { const place = await put(rec); opened = Records.read(rec); sample = false; libMsg(`「${rec.name}」${place}${rec.total ? '，包含完整解法' : ''}。`); if (tab === 'learn') drawLearn(); save(); }
   catch (err) { libMsg(err.message, true); }
   drawLibrary();
 };
@@ -813,10 +872,9 @@ function show(t) {
   if (inCourse() && t !== tab) { stash(); state = kept; tab = ''; } // 課程用自己的方塊，離開時換回原本那顆
   if (tab !== t) { // 離開時轉回原來的拿法
     if (tab === 'free') freeLog.push(...Cube.turnsTo(state, hold.top, hold.front));
-    state = held(state); if (tab === 'free') freeKey = state.join('');
-    if (t === 'free' && state.join('') !== freeKey) freeLog = []; // 方塊在別頁變過，舊的復原紀錄不能用
+    regrip(); if (tab === 'free') freeKey = freeId();
+    if (t === 'free' && (freeId() !== freeKey || !base)) { freeLog = []; base = shot(); } // 方塊在別頁變過，舊的復原紀錄不能用
   }
-  if (t === 'free' && !Cube.check(state).ok) { fillLog.push(state.slice()); state = solved(); $('seqmsg').className = ''; $('seqmsg').textContent = '填到一半的方塊不能轉動，先從完成狀態開始。到「填入我的方塊」按「復原一步」可以找回來。'; }
   if (t === 'learn' && !Cube.check(state).ok) { tab = 'fill'; t = 'fill'; }
   if (t === 'learn' && tab !== 'learn') { const r = opened?.state === state.join('') ? opened : null; teach(state, r?.pos, r?.steps); } // 載入的方塊沒被改過，就用存檔裡的解法
   if (TRACKS[t] && tab !== t) { kept = state; tab = t; enter(t); resumeCourse(); }
@@ -838,7 +896,7 @@ addEventListener('keydown', e => {
 });
 const KEY = 'cube-trainer-1';
 const PLAN = 5; // 教學步驟改版時加 1：舊進度的步數對不上，就從當時的方塊狀態重新安排
-const snap = () => ({ plan: PLAN, tab, state: (inCourse() ? kept : state).join(''), course: snapTrack('course'), speed_: snapTrack('speed'), learned: [...learned], times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
+const snap = () => ({ plan: PLAN, tab, state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, course: snapTrack('course'), speed_: snapTrack('speed'), learned: [...learned], times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
 function save() { try { localStorage.setItem(KEY, JSON.stringify(snap())); } catch { /* 無法保存時照常使用 */ } }
 function boot(d) {
   if (!d?.state) try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }
@@ -848,7 +906,8 @@ function boot(d) {
   for (const k of ['on', 'off']) if (d?.angle?.[k]?.length === 2 && d.angle[k].every(Number.isFinite)) angle[k] = d.angle[k];
   if (d && ok(d.state)) {
     readTrack('course', d.course); readTrack('speed', d.speed_); readExtra(d); ({ tab = 'learn', sample = false } = d); speed = [900, 500, 220].includes(d.speed) ? d.speed : 500; $('seq').value = d.seq || ''; $('seqname').value = typeof d.seqname === 'string' ? d.seqname : ''; if (Number.isFinite(d.box)) setBox(d.box);
-    state = [...d.state];
+    state = [...d.state]; marks = Records.cleanMarks(d.marks); if (Number.isInteger(d.nextNo) && d.nextNo >= 0 && d.nextNo <= 999) nextNo = d.nextNo;
+    if (tab === 'free') base = ok(d.base?.s) ? { s: [...d.base.s], m: Records.cleanMarks(d.base.m), n: 1 } : shot();
     if (tab === 'learn') { const same = d.plan === PLAN && ok(d.start), s = same ? [...d.start] : state; if (Cube.check(s).ok) teach(s, same ? d.pos : 0); else { tab = 'fill'; } }
     if (!known) rehold(); // 舊版存檔是綠色朝前，換成現在的拿法
   } else { state = Cube.apply(solved(), Cube.scramble()); tab = 'course'; } // 第一次來從課程開始
