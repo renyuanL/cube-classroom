@@ -36,6 +36,12 @@ for (const front of 'BR') for (const lv of S.LEVELS) for (const c of lv.cases ||
   if (!shuffle && lv.set !== 'corner') assert(!/擺好|空位/.test(ex.steps[0].parts[0].label), `${c.id} 的示範不該先轉 U`);
   if (lv.set !== 'corner') assert.equal(S.hint(lv, ex.state)[0].id, c.id, `${lv.name} 把 ${c.id} 認成別的`);
 }
+// 九宮格系列：和公式庫的 41 種一一對應，而且每種都接到兩個結尾之一
+{ const hit = S.PAIRS.map(c => { const s = std(C.apply(C.SOLVED, inv(c.alg))); return A.F2L.filter(k => U.some(u => f2l(C.apply(C.apply(s, u), C.expand(k.alg))))).map(k => k.id).join(); });
+  assert.equal(S.PAIRS.length, 41); assert.equal(new Set(hit).size, 41); assert(hit.every(h => h && !h.includes(',')));
+  for (const c of S.PAIRS) assert.match(c.parts.at(-1).alg, /^(R U'? R'|F' U'? F)$/);
+  for (const lv of S.LEVELS.filter(l => l.grid)) for (const tone of ['同色', '異色', '白色']) for (const d of [1, 3, 5]) assert.equal(lv.cases.filter(c => c.tone === tone && c.diff === d && c.left === (lv.grid === 'left')).length, 1); }
+for (const lv of S.LEVELS) for (const r of lv.rounds) for (const c of r.from || []) for (let i = 0; i < 3; i++) { const ex = S.make(lv, c, 'B', true); assert.equal(ex.steps[0].id, c.id); assert.equal(S.hint(lv, ex.state)[0].id, c.id); }
 // 從任何打亂的方塊一路看提示都能做完
 for (const lv of S.LEVELS.filter(l => l.set)) for (let i = 0; i < 12; i++) {
   let s = C.apply(C.SOLVED, C.scramble()), k = 0; while (!S.finished(lv.set, s)) { assert(k++ < 60, lv.name); s = C.apply(s, S.hint(lv, s)[0].parts.flatMap(p => p.moves)); }

@@ -30,6 +30,37 @@ const Speed = (() => {
     pick('PLL Ub', '三個邊塊輪換，頂3邊的方向', '完成的一面在後，用學過的頂3邊。', L.ALG.edges), pick('PLL Ua', '三個邊塊輪換，另一個方向', '完成的一面在後。以前要做 2 次頂3邊，這條 1 次就好。'),
     pick('PLL H', '相對的邊塊互換', '4 面都沒完成，而且每一面中間都是對面的顏色。'), pick('PLL Z', '相鄰的邊塊互換', '4 面都沒完成，中間是隔壁的顏色。'),
   ];
+  /* F2L 九宮格：角塊叫 1、邊塊叫 2，由呂仁園整理的 a、c、e、g、h 系列歸納而來。
+     位置 1、2 是右前方的槽，3 到 10 從右前角沿頂層逆時針編號。第一組做完後都會接到 a1 或 a9。 */
+  const flip = m => m[0] === 'U' ? (m[1] === '2' ? m : m === 'U' ? "U'" : 'U') : m[0] === 'R' ? (m[1] === '2' ? 'F2' : m === 'R' ? "F'" : 'F') : (m[1] === '2' ? 'R2' : m === 'F' ? "R'" : 'R');
+  const mirror = a => a.split(' ').map(flip).join(' '), twin = id => id.endsWith('m') ? id.slice(0, -1) : id + 'm';
+  const SPOT = ['DFR', 'FR', 'URF', 'UR', 'UBR', 'UB', 'ULB', 'UL', 'UFL', 'UF'];
+  const ENDS = { a1: ["R U' R'", '9、10'], a9: ["R U R'", '3、6'] }; for (const [k, w] of [['a1', '5、4'], ['a9', '3、8']]) ENDS[k + 'm'] = [mirror(ENDS[k][0]), w];
+  const STEP = { a1: ['a1'], a6: ['a9', "R U' R'", 'U'], e1: ['a9', "R U2 R'", "U'"], a2: ['a1', "R U R'", 'U2'], a9: ['a9'], a8: ['a1', "R U2 R'", 'U'], a7: ['a1', "R U2 R'", 'U2'], a4: ['a9', "R U' R'", "U'"], a3: ['a1', "R U R'", 'U'],
+    c1: ['a1', "R U' R'", 'U2'], e5: ['a9', "R U R'", 'U2'], c2: ['a1', "R U' R'", 'U'], e4: ['a9', "R U R'", "U'"] };
+  // 其餘 17 種：[做完變成哪一種, 第一組, 中間怎麼轉]
+  const STEP2 = { g1: ['a9', "F' U2 F", 'U2'], g4: ['a7', "F' U2 F", ''], g6: ['a9', "F' U F", 'U2'], g7: ['a9', "F' U2 F", "U'"], g2: ['e1', "R U R'", "U'"], g3: ['a6', "R U R'", 'U2'], g5: ['e4', "R U R'", "U'"],
+    h1: ['a1', "F' U F", "U'"], h2: ['a9m', "R U R'", 'U'], h3: ['a9', "F' U' F", "U'"], h4: ['a7', "F' U F", "U'"], h5: ['a3', "F' U F", 'U2'], h6: ['a4', "F' U F", 'U2'] };
+  const PARTS = {};
+  function pairCase(id, [to, first, turn], end) {
+    const parts = first ? [{ label: end ? '第一組' : `第一組：變成 ${to}`, alg: first }] : [];
+    if (turn) parts.push({ label: end ? `對位：把 1、2 轉到 ${ENDS[to][1]}` : `轉 U：擺成 ${to} 的位置`, alg: turn });
+    parts.push(...end ? [{ label: '結尾：放進去', alg: ENDS[to][0] }] : PARTS[to]);
+    PARTS[id] = parts;
+    const alg = parts.map(p => p.alg).join(' '), s = C.apply(C.orient(C.SOLVED, 'U', 'B'), C.expand(`(${alg})^(-1)`)), W = s[31], front = s[22], right = s[13];
+    const at = p => SPOT.findIndex(q => C.pieceAt(s, q) === C.sort(p)) + 1, c = at(W + front + right), e = at(front + right);
+    const facing = (n, color) => C.STICKERS[C.cells(SPOT[n - 1]).find(i => s[i] === color)].face, up = (n, set) => set.find(x => facing(n, x) === 'U');
+    const cu = c > 1 && up(c, [W, front, right]), eu = e > 2 && up(e, [front, right]), left = eu === right, off = e === 2 && facing(2, front) !== 'F';
+    const diff = cu && eu && ((left ? c - e : e - c) + 8) % 8, tone = cu && (cu === W ? '白色' : eu ? (cu === eu ? '同色' : '異色') : cu === front ? '前面同色' : '右面同色');
+    const white = c === 1 && { D: '下', F: '前', R: '右' }[facing(1, W)];
+    const name = diff ? `${tone}，相差 ${diff}` : `${e === 2 ? (off ? '邊塊裝反' : '邊塊在槽裡') : '角塊在槽裡'}，${c === 1 ? `${e === 2 ? '角塊' : ''}白色朝${white}` : tone === '白色' ? '角塊白色朝上' : `角塊朝上的顏色和${tone.slice(0, 2)}相同`}`;
+    return { id, name: `${name}（${id}）`, see: `1 在 ${c}，2 在 ${e}。${end || !first ? '' : `做完第一組就變成 ${to}。`}`, alg, parts, first: first || '', tone, diff, left };
+  }
+  const RIGHT = Object.entries(STEP).map(([id, v]) => pairCase(id, v, true));
+  const LEFT = Object.keys(STEP).filter(id => id !== 'c1' && id !== 'e5').map(id => { const [to, a, u] = STEP[id]; return pairCase(twin(id), [twin(to), a && mirror(a), u && mirror(u)], true); }); // c1、e5 的鏡像就是彼此
+  const other = id => { const [to, a, u] = STEP2[id]; return pairCase(twin(id), [twin(to), mirror(a), u && mirror(u)]); };
+  const REST = [...['g1', 'g4', 'g6', 'g7'].flatMap(id => [pairCase(id, STEP2[id]), other(id)]), ...Object.keys(STEP2).slice(4).map(id => pairCase(id, STEP2[id]))];
+  const PAIRS = [...RIGHT, ...LEFT, ...REST], col = tone => RIGHT.slice(0, 9).filter(c => c.tone === tone);
   const F2 = (id, name, see) => pick('F2L ' + id, name, see);
   const LEVELS = [
     { name: '新的代號', kind: 'moves', goal: '看懂小寫字母和 M。',
@@ -37,14 +68,22 @@ const Speed = (() => {
       moves: ['r', "r'", 'f', "f'", 'M', "M'", 'M2', 'u', "u'", 'D', "D'", 'x', "x'"],
       rounds: [{ name: '兩層一起轉', path: "r U R' U'" }, { name: '中間那層', path: "M2 U M'" }] },
     { name: '角塊 7 步', goal: '白色朝上的底層角塊，從 12 步縮短成 7 步。', set: 'corner',
-      text: ['新手課程裡，白色朝上時要做 3 次頂底互換，一共 12 步。改用這條公式只要 7 步。', '做法是先用 R U2 R\' 把角塊的白色轉到側面，再像平常一樣放進去。它同時也是 F2L 的第 17 號公式，下一關就會用到同樣的想法。'],
+      text: ['新手課程裡，白色朝上時要做 3 次頂底互換，一共 12 步。改用這條公式只要 7 步。', '做法是先用 R U2 R\' 把角塊的白色轉到側面，再像平常一樣放進去。它同時也是 F2L 的第 17 號公式，後面的九宮格會再用到。'],
       cases: [{ id: 'corner', name: '白色朝上', see: '角塊停在家的正上方，再做公式。', alg: F }] },
     { name: 'F2L 觀念', goal: '把角塊和邊塊先配成一對，再一起放進去。', set: 'f2l',
       text: ['新手的做法是先放 4 個角塊，再放 4 個邊塊。F2L 把同一個位置的角塊和邊塊先在頂層配成一對，一次放好兩塊，前兩層就從 8 次變成 4 次。', '先練最簡單的 4 種，每種都只要 3 步。前兩種的角塊和邊塊已經黏在一起；後兩種還分開，但轉的時候會剛好配對。每一次都把空位放在右前方。'],
       cases: [F2(1, '黏好了，停在前面', '角塊在左前方，白色朝左，用 R 放進去。'), F2(2, '黏好了，停在右面', '上一種的鏡像，用 F 放進去。'), F2(4, '分開，白色朝右', '角塊在空位正上方，邊塊在後面。'), F2(3, '分開，白色朝前', '角塊在空位正上方，邊塊在左面。')] },
-    { name: 'F2L 拆開再配', goal: '遇到還沒配好的兩塊，先拆開、再配對、再放進去。', set: 'f2l',
-      text: ['其他情形的想法都一樣：先把角塊藏進空位，轉 U 讓邊塊到對的地方，再把角塊帶上來配對，最後變成上一關的 4 種之一。', '練的時候慢慢轉，看清楚兩塊在哪一步黏在一起。看懂之後，很多公式不用背也做得出來。'],
-      cases: [F2(10, '角塊在左後方，邊塊在右面', '角塊的白色朝左。先讓出位置，再配對。'), F2(9, '角塊在左後方，邊塊在前面', '角塊的白色朝後，是上一種的鏡像。'), F2(17, '白色朝上，邊塊在右面', '先把白色轉到側面，就是角塊 7 步那條。'), F2(18, '白色朝上，邊塊在前面', '左右相反的同一招。'), F2(33, '邊塊已在槽內，但角塊在外面', '先把邊塊帶出來，再重新配對。'), F2(27, '角塊已在槽內，但邊塊在外面', '先把角塊帶出來，再重新配對。')] },
+    { name: 'F2L 九宮格', goal: '問兩個問題，就知道先做哪一組。', set: 'f2l', pair: true, grid: 'right',
+      text: ['先把空位放在右前方，只看要放的兩塊：角塊叫 1，邊塊叫 2。這一關的兩塊都在頂層，而且 2 朝上的顏色和前面中心相同。', '第一問，1 朝上的是什麼顏色？和 2 朝上的一樣叫「同色」，不一樣叫「異色」，白色就叫「白色」。第二問，從 1 逆時針數到 2，相差幾格？', '結尾只有兩種：同色相差 1 做 R U\' R\'，異色相差 3 做 R U R\'。其他 7 種都先做格子裡的那一組，就會變成這兩種之一，再轉 U 對好位置放進去。', '做第一組之前要先擺好：同色把 1 擺在 5，白色把 2 擺在 4，異色照小圖擺。'],
+      cases: RIGHT.slice(0, 9), rounds: [{ name: '同色的 3 種', from: col('同色') }, { name: '異色的 3 種', from: col('異色') }, { name: '白色朝上的 3 種', from: col('白色') }, { name: '9 種混合，自己辨認', from: RIGHT.slice(0, 9), bare: true }] },
+    { name: 'F2L 一塊在槽裡', goal: '同一組做兩次，中間轉 U 對位。', set: 'f2l', pair: true,
+      text: ['有時候 1 或 2 已經在右前方的空位裡，只是還沒放對。這 4 種的第一組和結尾完全相同，所以只要決定做哪一組。', '邊塊在槽裡時，看 1 朝上的顏色：和前面同色做 R U\' R\'，和右面同色做 R U R\'。角塊在槽裡時，看白色朝哪裡：朝前做 R U\' R\'，朝右做 R U R\'。'], cases: RIGHT.slice(9) },
+    { name: 'F2L 左右鏡像', goal: '2 朝上的顏色和右面相同時，改用 F\'。', set: 'f2l', pair: true, grid: 'left',
+      text: ['這 11 種不用重新背。先看 2 朝上的顏色：和前面中心相同就用 R，和右面中心相同就用 F\'。', '用 F\' 時，把學過的公式左右對調：R 換成 F\'，R\' 換成 F，U 和 U\' 互換，U2 不變。相差的格數改成順時針數。'],
+      cases: LEFT, rounds: [{ name: '九宮格的鏡像', from: LEFT.slice(0, 9) }, { name: '角塊在槽裡的鏡像', from: LEFT.slice(9) }, { name: '先決定用 R 還是 F\'', from: [...RIGHT, ...LEFT], bare: true }] },
+    { name: 'F2L 其餘 17 種', goal: '先做一組，變成已經學過的情形。', set: 'f2l', pair: true,
+      text: ['剩下的情形是兩塊相差 7、卡在槽裡，或邊塊裝反。做完第一組之後，都會變成前面學過的其中一種，接著照學過的做就好。', '忘記第一組也沒關係。有一塊卡在槽裡時，先做一組 R U R\' 把它帶到頂層，再重新判斷，只是可能多幾步。學完這一關，41 種 F2L 就全部會了。'],
+      cases: REST, rounds: [{ name: '邊塊方向正確的 11 種', from: REST.slice(0, 11) }, { name: '邊塊裝反的 6 種', from: REST.slice(11) }, { name: '41 種全部混合', from: PAIRS, bare: true }] },
     { name: 'OLL 第一段：十字', goal: '最多 1 條公式就做出黃色十字。', set: 'cross', view: 'top',
       text: ['新手的頂十字最多要做 3 次。多學一條把 F 換成 f 的版本，L 形就只要 1 次，一點也能一口氣做完。'], cases: EO },
     { name: 'OLL 第二段：黃色頂面', goal: '十字完成後，7 種情形各用 1 條公式讓頂面全黃。', set: 'oll', view: 'top',
@@ -76,8 +115,8 @@ const Speed = (() => {
       return [{ ...st[0], see: '停在家的正上方後，白色朝上。用 7 步的公式放進去。', parts: [...p.slice(0, -3), { label: `角塊 7 步 ${F}`, moves: M(F) }] }];
     }
     if (lv.set === 'pll' && aligned(s)) return [{ stage: 7, title: '對齊頂層', see: '頂層已經排好，只差轉到和下面兩層對齊。', focus: [], parts: [{ label: '對齊', moves: aligned(s) }] }];
-    const f = find(lv.set, lv.cases, s); if (!f) return L.solve(s).steps;
-    const parts = [{ label: '把空位轉到右前方', moves: f.y }, { label: '轉 U 擺好', moves: f.u }, { label: f.c.name ? f.c.alg : `${f.c.id}：${f.c.alg}`, moves: M(f.c.alg) }].filter(p => p.moves.length);
+    const f = find(lv.set, lv.pair ? [...lv.cases, ...PAIRS] : lv.cases, s); if (!f) return L.solve(s).steps;
+    const parts = [{ label: '把空位轉到右前方', moves: f.y }, { label: '轉 U 擺好', moves: f.u }, ...f.c.parts ? f.c.parts.map(p => ({ label: p.label, moves: M(p.alg) })) : [{ label: f.c.name ? f.c.alg : `${f.c.id}：${f.c.alg}`, moves: M(f.c.alg) }]].filter(p => p.moves.length);
     if (lv.set === 'pll') { const u = aligned(C.apply(s, parts.flatMap(p => p.moves))); if (u.length) parts.push({ label: '對齊頂層', moves: u }); }
     const t = C.apply(s, f.y), slot = lv.set === 'f2l' ? [C.sort('D' + t[22] + t[13]), C.sort(t[22] + t[13])] : []; // 要找的角塊和邊塊
     return [{ stage: 0, title: f.c.name || f.c.id, see: f.c.see || `屬於「${f.c.group}」。`, focus: slot, parts, id: f.c.id }];
@@ -105,6 +144,6 @@ const Speed = (() => {
     const v = list.slice(-n).map(value).sort((a, b) => a - b).slice(1, -1); return v.reduce((a, b) => a + b, 0) / v.length;
   }
   const show = ms => ms === null || ms === undefined ? '－' : ms === Infinity ? 'DNF' : ms >= 60000 ? `${Math.floor(Math.floor(ms / 10) / 6000)}:${(Math.floor(ms / 10) % 6000 / 100).toFixed(2).padStart(5, '0')}` : (Math.floor(ms / 10) / 100).toFixed(2);
-  return { LEVELS, GOALS, finished, hint, make, find, M, value, average, show };
+  return { LEVELS, PAIRS, GOALS, finished, hint, make, find, M, value, average, show };
 })();
 if (typeof module !== 'undefined') module.exports = Speed;
