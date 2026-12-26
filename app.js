@@ -1,0 +1,863 @@
+{
+const $ = id => document.getElementById(id), { FACES, ZH, STICKERS, NORMAL } = Cube;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let state, tab = 'learn', color = 'U', speed = 500, sample = true;
+let freeLog = [], fillLog = [], lesson = null, pos = 0, playing = false, animating = false, badCells = [];
+// lesson = {start, steps, flat:[{move, step, part}], bounds:[每步第一個轉法的位置]}
+
+/* ── 3D 方塊 ── */
+let mirrors = true; // 三面鏡子
+const HOLD = { top: 'U', front: 'B' }; // 預設拿法：黃上、藍前（右面就是紅）
+let hold = { ...HOLD }, angle = {}; // angle：使用者記住的觀看角度，有鏡子、沒鏡子各一組
+const home = () => angle[mirrors ? 'on' : 'off'] || (mirrors ? [-33, -45] : [-28, -34]);
+const held = s => Cube.orient(s, hold.top, hold.front), solved = () => held(Cube.SOLVED);
+const holdText = () => { const s = solved(); return `${ZH[s[4]]}上、${ZH[s[13]]}右、${ZH[s[22]]}前`; };
+let [rx, ry] = home();
+const cubeEl = $('cube'), cubies = [], stickerEl = [];
+const FACE_CSS = { U: 'rotateX(90deg)', D: 'rotateX(-90deg)', F: '', B: 'rotateY(180deg)', R: 'rotateY(90deg)', L: 'rotateY(-90deg)' };
+const at3 = p => `translate3d(calc(var(--u)*${p[0]}),calc(var(--u)*${-p[1]}),calc(var(--u)*${p[2]}))`;
+for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) {
+  if (!x && !y && !z) continue;
+  const el = document.createElement('div'), faces = []; el.className = 'q';
+  for (const f of FACES) {
+    const face = document.createElement('i'); face.style.transform = `${FACE_CSS[f]} translateZ(calc(var(--u)/2))`;
+    const i = STICKERS.findIndex(s => s.face === f && s.pos.join() === [x, y, z].join());
+    if (i >= 0) { const b = document.createElement('b'); b.dataset.i = i; face.append(b); stickerEl[i] = b; }
+    const o = FACES.indexOf(f) * 9 + 4; // 該面兩個邊的方向，給鏡子用
+    faces.push({ i, n: NORMAL[f], a: STICKERS[o + 1].pos.map((v, k) => v - STICKERS[o].pos[k]), b: STICKERS[o + 3].pos.map((v, k) => v - STICKERS[o].pos[k]) });
+    el.append(face);
+  }
+  cubeEl.append(el); cubies.push({ el, faces, p: [x, y, z] });
+}
+const rest = () => cubies.forEach(c => c.el.style.transform = at3(c.p));
+
+/* ── 鏡子：左、後、底各一面，做法參考 cube-solver ──
+   每面鏡子是一張平貼在鏡面上的畫布，畫出方塊沿鏡面方向看過去的樣子，所以每格都是完整的正方形。
+   視角轉到能直接看見某一面時，對應的鏡子換到對面，讓六面隨時都看得到。 */
+const DIST = 5.2, HALF = 2.3, PX = 100; // 鏡面到方塊中心的距離、鏡面半邊長（單位：一小塊）；畫布每單位像素
+const OPP = f => FACES[(FACES.indexOf(f) + 3) % 6], SIDE_NAME = { U: '上', L: '左', F: '前', R: '右', B: '後', D: '底' };
+const minus = (a, b) => a.map((v, i) => v - b[i]);
+const glass = ['L', 'B', 'D'].map(face => { const el = document.createElement('canvas'); el.className = 'mirror'; el.width = el.height = HALF * 2 * PX; cubeEl.append(el); return { el, face }; });
+// face = 鏡子照的那一面；鏡面本身朝向方塊，所以橫、直方向取自對面那一面的格子排列
+function place(m) {
+  const n = NORMAL[m.face], base = Cube.FACES.indexOf(OPP(m.face)) * 9;
+  m.right = minus(STICKERS[base + 5].pos, STICKERS[base + 4].pos); m.down = minus(STICKERS[base + 7].pos, STICKERS[base + 4].pos);
+  m.el.style.transform = `${at3(n.map(v => v * DIST))} ${FACE_CSS[OPP(m.face)]}`;
+}
+glass.forEach(place);
+let twist = null; // 動畫中：{n 軸, deg 角度, has(位置)}
+function reflect() {
+  if (!mirrors) return;
+  const t = twist && -twist.deg * Math.PI / 180;
+  const rot = v => { const k = Cube.dot(v, twist.n), c = Cube.cross(twist.n, v); return v.map((x, i) => x * Math.cos(t) + c[i] * Math.sin(t) + twist.n[i] * k * (1 - Math.cos(t))); };
+  // 每顆小方塊的六個面：中心、法線、兩個邊的方向
+  const faces = cubies.flatMap(c => { const r = twist?.has(c.p) ? rot : v => v; const p = r(c.p); return c.faces.map(f => ({ p, i: f.i, n: r(f.n), a: r(f.a), b: r(f.b) })); });
+  for (const m of glass) {
+    const g = m.el.getContext('2d'), n = NORMAL[m.face], size = HALF * 2 * PX;
+    g.clearRect(0, 0, size, size);
+    const quad = (f, h) => { // 半邊長 h 的方格投影到鏡面
+      g.beginPath();
+      for (const [s, u] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const q = f.p.map((v, k) => v + f.n[k] / 2 + (f.a[k] * s + f.b[k] * u) * h); g.lineTo((Cube.dot(q, m.right) + HALF) * PX, (Cube.dot(q, m.down) + HALF) * PX); }
+      g.closePath();
+    };
+    const seen = faces.filter(f => Cube.dot(f.n, n) > .01).sort((a, b) => Cube.dot(a.p, n) - Cube.dot(b.p, n));
+    for (const f of seen) {
+      quad(f, .505); g.fillStyle = '#15090f'; g.fill();
+      if (f.i < 0) continue;
+      const b = stickerEl[f.i]; quad(f, .43); g.fillStyle = g.strokeStyle = COLOR[b.dataset.c]; g.fill();
+      if (b.classList.contains('on')) { for (const [r, color] of [[.27, '#15090f'], [.24, '#fff'], [.17, '#15090f']]) { g.beginPath(); g.arc((Cube.dot(f.p, m.right) + HALF) * PX, (Cube.dot(f.p, m.down) + HALF) * PX, r * PX, 0, 7); g.fillStyle = color; g.fill(); } }
+    }
+    g.fillStyle = getComputedStyle(m.el).color; g.font = '700 46px "Noto Sans TC",sans-serif'; g.textBaseline = 'top'; g.fillText(SIDE_NAME[m.face], 14, 'UD'.includes(m.face) ? size - 58 : 12); // 底面的左上角會被方塊擋住
+  }
+}
+const COLOR = { U: '#ffd500', R: '#ff7a00', F: '#00a651', D: '#fff', L: '#d3122a', B: '#0a4fd0', '.': '#8d7f86' };
+// 點到鏡子裡的哪一格
+function mirrorCell(e) {
+  const m = glass.find(x => x.el === e.target); if (!m) return;
+  const k = m.el.offsetWidth / (HALF * 2), c = Math.round(e.offsetX / k - HALF), r = Math.round(e.offsetY / k - HALF);
+  if (Math.abs(c) > 1 || Math.abs(r) > 1) return;
+  const p = NORMAL[m.face].map((v, i) => v + m.right[i] * c + m.down[i] * r + 0);
+  return STICKERS.findIndex(s => s.face === m.face && s.pos.every((v, i) => v === p[i]));
+}
+function look() {
+  cubeEl.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+  const a = ry * Math.PI / 180, b = rx * Math.PI / 180, eye = [-Math.sin(a) * Math.cos(b), -Math.sin(b), Math.cos(a) * Math.cos(b)];
+  let moved = false;
+  for (const m of glass) if (Cube.dot(eye, NORMAL[m.face]) > .08) { m.face = OPP(m.face); place(m); moved = true; }
+  if (moved) reflect();
+}
+// 依舞台大小決定方塊大小，並把方塊（連同鏡子）擺在正中央
+function fit() {
+  const w = $('stage').clientWidth, h = $('stage').clientHeight, u = mirrors ? Math.min(w / 11.4, h / 11.8) : Math.min(w / 5.9, h / 6.1, 104);
+  cubeEl.style.setProperty('--u', u + 'px'); cubeEl.style.left = w / 2 + 'px'; cubeEl.style.top = h / 2 - (mirrors ? u * .55 : 0) + 'px';
+}
+function setMirrors(on) {
+  mirrors = on; $('stage').classList.toggle('mirrors', on); glass.forEach(m => m.el.hidden = !on);
+  $('mirror').textContent = on ? '收起鏡子' : '顯示鏡子'; $('mirror').setAttribute('aria-pressed', on);
+  [rx, ry] = home(); fit(); look(); reflect();
+}
+const stageSize = new ResizeObserver(fit); stageSize.observe($('stage'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', reflect);
+const themeWatch = new MutationObserver(reflect); themeWatch.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+rest();
+
+function paint() {
+  const look = tab === 'learn' && lesson ? lesson.steps[currentStep()]?.focus || [] : inCourse() ? courseFocus() : [], focus = new Set();
+  if (look.length) for (const n of [...Cube.CORNERS, ...Cube.EDGES, ...FACES]) { const ids = n.length > 1 ? Cube.cells(n) : [FACES.indexOf(n) * 9 + 4]; if (look.includes(Cube.sort(ids.map(i => state[i])))) ids.forEach(i => focus.add(i)); }
+  state.forEach((c, i) => { stickerEl[i].dataset.c = c; stickerEl[i].classList.toggle('on', focus.has(i) || (tab === 'fill' && badCells.includes(i))); });
+  reflect();
+}
+// 播放一個轉法的動畫，結束後才更新狀態
+function animate(move, ms) {
+  const { n, has } = Cube.LAYERS[move[0]];
+  const t = Cube.times(move), deg = t === 3 ? -90 : 90 * t, moving = cubies.filter(c => has(c.p));
+  const finish = () => { twist = null; state = Cube.apply(state, [move]); rest(); paint(); };
+  if (calm.matches || document.hidden) { finish(); return Promise.resolve(); }
+  animating = true;
+  return new Promise(ok => {
+    const t0 = performance.now(), dur = ms * (t === 2 ? 1.4 : 1);
+    const frame = now => {
+      const k = Math.min(1, Math.max(0, (now - t0) / dur)), e = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) ** 2;
+      if (k < 1) {
+        moving.forEach(c => c.el.style.transform = `rotate3d(${n[0]},${-n[1]},${n[2]},${deg * e}deg) ${at3(c.p)}`);
+        twist = { n, deg: deg * e, has }; reflect();
+        requestAnimationFrame(frame);
+      } else { finish(); animating = false; ok(); }
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
+/* ── 拖曳：貼紙＝轉那一層（自由轉動），其他地方＝換視角；填色時點貼紙＝上色 ── */
+let drag = null;
+// 方塊座標的方向 → 螢幕方向（忽略透視）
+function toScreen([x, y, z]) {
+  const a = ry * Math.PI / 180, b = rx * Math.PI / 180, X = x * Math.cos(a) + z * Math.sin(a), Z = -x * Math.sin(a) + z * Math.cos(a);
+  return [X, -y * Math.cos(b) - Z * Math.sin(b)];
+}
+$('stage').addEventListener('pointerdown', e => {
+  if (e.target.closest('button') || drag) return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, i: e.target.dataset?.i, cell: mirrorCell(e), moved: false };
+  $('stage').setPointerCapture(e.pointerId);
+});
+$('stage').addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 10) return;
+  if (!drag.moved && (tab === 'free' || canDrill()) && drag.i) {
+    const s = STICKERS[drag.i]; let best = null;
+    for (const f of FACES) {
+      const a = NORMAL[f]; if (Cube.dot(a, s.normal)) continue;
+      const v = toScreen(Cube.cross(s.normal, a)), score = (v[0] * dx + v[1] * dy) / (Math.hypot(...v) || 1);
+      if (!best || score > best.score) best = { score, f, side: Cube.dot(s.pos, a) };
+    }
+    if (best.side) {
+      drag = null;
+      (tab === 'free' ? doFree : drillTurn)(best.side > 0 ? best.f : FACES[(FACES.indexOf(best.f) + 3) % 6] + "'");
+      return;
+    }
+  }
+  drag.moved = true;
+  ry += (e.clientX - drag.x) * .5; rx = Math.max(-80, Math.min(80, rx - (e.clientY - drag.y) * .5));
+  drag.x = e.clientX; drag.y = e.clientY; look();
+});
+$('stage').addEventListener('pointerup', () => { const i = drag?.i ?? drag?.cell; if (drag && !drag.moved && i >= 0) { if (tab === 'fill') fillCell(+i); else if (inCourse()) answer(+i); } drag = null; });
+$('stage').addEventListener('pointercancel', () => drag = null);
+$('view').onclick = async () => {
+  if (animating || running) return;
+  [rx, ry] = home(); look();
+  if (tab === 'free') for (const m of Cube.turnsTo(state, hold.top, hold.front)) await doFree(m); // 整顆轉過的話也轉回來
+};
+$('mirror').onclick = () => { setMirrors(!mirrors); save(); };
+
+/* ── 自由轉動 ── */
+for (const [id, names] of [['layers', 'RUFLDB'], ['wholes', 'xyz']]) $(id).innerHTML = ['', "'", '2'].flatMap(s => [...names].map(f => `<button data-m="${f + s}" aria-label="${f + s}，${say(f + s)}" title="${say(f + s)}">${f + s}</button>`)).join('');
+let running = false, freeKey = ''; // running：正在照公式轉；freeKey：離開這一頁時的狀態
+async function doFree(move, auto) {
+  if (animating || (running && !auto)) return;
+  sample = false; freeLog.push(move); await animate(move, 220); save(); drawFree();
+}
+$('moves').onclick = e => e.target.dataset.m && doFree(e.target.dataset.m);
+$('undo').onclick = async () => { if (animating || running || !freeLog.length) return; await animate(Cube.invert(freeLog.pop()), 220); save(); drawFree(); };
+const setFree = s => { if (animating || running) return; sample = false; state = s; freeLog = []; paint(); save(); drawFree(); };
+$('reset').onclick = () => { $('seqmsg').textContent = ''; setFree(solved()); };
+$('random').onclick = () => { $('seqmsg').textContent = ''; setFree(Cube.apply(solved(), Cube.scramble())); };
+// 「照公式轉」只有一個文字框，在自由轉動和兩門課程之間搬動，公式和取的名字到處都能接著用。
+// 轉過的步驟記在目前這顆方塊的紀錄裡：自由轉動、練習中的題目，或課程裡隨意轉的方塊
+let playLog = [];
+const moveLog = () => tab === 'free' ? freeLog : canDrill() ? drill.log : playLog;
+const redraw = () => tab === 'free' ? drawFree() : inCourse() && drawCourse();
+async function boxTurn(m) {
+  if (tab === 'free') return doFree(m, true);
+  if (canDrill()) return drillTurn(m, true, 220); // 練習中照樣判定過關
+  playLog.push(m); await animate(m, 220);
+}
+function placeBox() {
+  const box = $('scramble'), here = $(inCourse() ? 'p-course' : 'p-free');
+  if (box.parentNode !== here) { if (inCourse()) $('drill').after(box); else here.querySelector('.main').before(box); $('examples').open = !inCourse(); $('seqmsg').className === 'bad' && preview(); }
+  box.hidden = inCourse() && level().kind === 'timer';
+  $('seqnote').textContent = !inCourse() ? '' : canDrill() ? '公式會直接轉這一題的方塊，做對就過關。' : '公式會轉 3D 方塊，可以隨意試。按「復原」就會轉回去。';
+}
+const drawRuns = () => { const log = moveLog(); if (!running) runs = runs.filter(r => r.log === log && r.at < log.length); $('unrun').disabled = running || !runs.length; $('run').disabled = running || (inCourse() && (playing || !!drill?.auto)); };
+$('scramble').onsubmit = async e => {
+  e.preventDefault(); if (animating || running || (inCourse() && (playing || drill?.auto))) return;
+  const msg = $('seqmsg');
+  try {
+    const { moves, vars } = Cube.program($('seq').value);
+    if (!moves.length) { const n = [...vars.keys()].pop(); throw new Error(n ? `已經定義 ${n}，但還沒有要執行的公式。請在下面加一行寫 ${n}。` : "請先輸入公式，例如 R U R' U'。"); }
+    preview(); if (inCourse() && course.mode === 'demo') { course.mode = 'read'; course.pick = -1; playLog = []; draw(); } // 示範到一半就輸入公式：從目前的樣子接著轉
+    const log = moveLog(), d = canDrill() ? drill : null; runs.push({ log, at: log.length });
+    if (moves.length > 40) { if (d) { d.t0 ??= performance.now(); d.note = ''; } state = Cube.apply(state, moves); log.push(...moves); sample = false; paint(); if (d) settle(); save(); redraw(); }
+    else { running = true; redraw(); for (const m of moves) { if (moveLog() !== log) break; await boxTurn(m); } }
+  } catch (err) { msg.className = 'bad'; msg.textContent = err.message; }
+  finally { running = false; redraw(); }
+};
+// 復原：把最近一次「執行」整段轉回去（之後又手動轉的也一起），再按一次就復原更早的那一次
+let runs = []; // {log 當時的紀錄, at 執行前的長度}
+$('unrun').onclick = async () => {
+  if (animating || running || !runs.length) return;
+  const { log, at } = runs.pop(), back = log.slice(at).reverse().map(Cube.invert);
+  if (back.length > 40) { state = Cube.apply(state, back); log.length = at; paint(); }
+  else { running = true; for (const m of back) { if (log !== moveLog()) break; await animate(m, 160); log.pop(); } running = false; }
+  save(); redraw();
+};
+// 邊打字邊顯示步數、展開結果和 order；還沒打完時只用灰字提醒，按「執行」才用紅字
+const counted = moves => { const turns = moves.filter(m => !'xyz'.includes(m[0])).length, spins = moves.length - turns; return `${turns} 步${spins ? `，另有整顆轉動 ${spins} 次` : ''}`; };
+function preview() {
+  const msg = $('seqmsg'), text = $('seq').value, wasOpen = !!$('orders').querySelector('details')?.open; msg.className = ''; msg.textContent = ''; $('orders').innerHTML = '';
+  try {
+    const { moves, vars } = Cube.program(text), names = [...vars]; if (!moves.length && !names.length) return;
+    const clash = names.map(([n]) => n).filter(n => /^[URFDLBMSErludfbxyz]$/.test(n));
+    if (moves.length) msg.textContent = `共 ${counted(moves)}${/[(（^＾=＝-]/.test(text) ? `：${moves.slice(0, 60).join(' ')}${moves.length > 60 ? ' …' : ''}` : ''}`;
+    if (clash.length) msg.textContent += `${moves.length ? '。' : ''}注意：定義之後，${clash.join('、')} 代表你的公式，不是原本的轉法。`;
+    const [label, main] = moves.length ? ['', moves] : names.at(-1), o = Cube.order(main);
+    const line = r => r.order === 1 ? '做完等於沒有轉動（order = 1）' : `重複 <b>${r.order}</b> 次會恢復原狀`;
+    $('orders').innerHTML = (moves.length ? names : names.slice(0, -1)).map(([n, m]) => `<p>${esc(n)}：${counted(m)}，order = ${Cube.order(m).order}</p>`).join('') +
+      `<p class="big">${label ? `${esc(label)}：` : ''}${line(o)}</p>` + (o.cycles.length ? `<details${wasOpen ? ' open' : ''}><summary>看 order 怎麼算</summary><div class="scroll"><table><thead><tr><th>循環</th><th>長度</th><th>繞一圈後</th><th>需要次數</th></tr></thead><tbody>${o.cycles.map(c =>
+        `<tr><td>${c.type} ${c.places.join(' → ')}</td><td>${c.places.length}</td><td>${c.turned ? (c.type === '角塊' ? '有扭轉' : '有翻面') : '方向正確'}</td><td>${c.turned ? `${c.places.length} × ${c.type === '角塊' ? 3 : 2} = ` : ''}${c.need}</td></tr>`).join('')}</tbody></table></div>
+        <p>最小公倍數 (${o.cycles.map(c => c.need).join(', ')}) = ${o.order}</p><p class="goal">位置用面的代號表示，例如 URF 是上、右、前交會的角。每個循環最後一個會回到第一個。</p></details>` : '');
+  } catch (err) { msg.className = 'goal'; msg.textContent = `還不能計算。${err.message}`; }
+}
+$('seq').oninput = () => { fileMsg(''); preview(); save(); };
+/* 公式檔：純文字，和 cube-solver 的打亂序列檔（.cubeseq）相同，兩邊可以互相開。
+   claude.ai 只允許下載常見的副檔名，所以在那裡存成 .cubeseq.txt；cube-solver 也能開 .txt。 */
+const SEQ = '.cubeseq', fileMsg = (t, bad) => { $('filemsg').textContent = t; $('filemsg').className = bad ? 'bad' : 'goal'; };
+const seqName = () => $('seqname').value.trim().replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').replace(/(\.cubeseq|\.txt)+$/i, '').replace(/^\.+/, '') || '公式';
+$('seqname').onchange = () => save();
+$('seqname').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('seqsave').click(); } }; // 不要送出表單去轉方塊
+$('seqsave').onclick = async () => {
+  const text = $('seq').value; if (!text.trim()) return fileMsg('文字框是空的，沒有可以儲存的公式。', true);
+  const local = !window.claude?.use, filename = seqName() + SEQ + (local ? '' : '.txt');
+  if (downloads) try { await downloads.save({ filename, data: text }); return fileMsg(`已儲存：${filename}`); } catch (err) {
+    if (err?.code === 'declined') return fileMsg('沒有儲存。');
+    if (err?.code === 'rate_limited') return fileMsg('剛才的儲存還沒結束，請稍等再試一次。', true);
+  }
+  if (local) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return fileMsg(`已儲存：${filename}`); }
+  // 沒有登入的訪客不能下載檔案：改成複製文字
+  let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch { $('seq').select(); try { ok = document.execCommand('copy'); } catch { /* 只能請使用者自己複製 */ } }
+  fileMsg(ok ? `這裡不能下載檔案，已改為複製文字。請貼到記事本，存成 ${seqName()}${SEQ}。` : '這裡不能下載檔案。請複製文字框的內容，貼到記事本儲存。', !ok);
+};
+$('seqload').onclick = () => $('seqpick').click();
+$('seqpick').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    if (f.size > 1000000) throw new Error(`檔案太大，不像是公式：${f.name}`);
+    let text; try { text = new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer()).replace(/\r\n?/g, '\n'); } catch { throw new Error(`不是 UTF-8 文字檔：${f.name}`); }
+    if (text.includes('\0')) throw new Error(`不是文字檔：${f.name}`);
+    const box = $('seq'), had = box.value.trim() && box.value !== text;
+    box.focus(); box.select(); // 用「輸入」的方式取代，才能按 Ctrl+Z 找回原本的文字
+    if (!(text ? document.execCommand('insertText', false, text) : document.execCommand('delete')) || box.value !== text) box.value = text;
+    box.setSelectionRange(0, 0); box.scrollTop = 0; $('seqname').value = f.name.replace(/(\.cubeseq|\.txt)+$/i, '').slice(0, 60);
+    preview(); fileMsg(`已載入：${f.name}。按「執行」方塊才會轉。${had ? '要找回原本的文字，請在文字框按 Ctrl+Z。' : ''}`); save();
+  } catch (err) { fileMsg(err.message, true); }
+};
+$('seq').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('scramble').requestSubmit(); } };
+$('seqclear').onclick = () => { $('seq').value = ''; fileMsg(''); preview(); save(); $('seq').focus(); };
+$('samples').onclick = e => { if (e.target.matches('button')) { $('seq').value = e.target.dataset.text || e.target.textContent; preview(); save(); } };
+// 輸入框高度：滑鼠拖右下角；觸控螢幕沒有那個角，改拖下面的橫條
+const setBox = h => $('seq').style.height = Math.max(64, Math.min(900, h)) + 'px';
+$('grip').onpointerdown = e => { const y = e.clientY, h = $('seq').offsetHeight; $('grip').setPointerCapture(e.pointerId); $('grip').onpointermove = m => setBox(h + m.clientY - y); };
+$('grip').onpointerup = $('grip').onpointercancel = () => { $('grip').onpointermove = null; save(); };
+$('grip').onkeydown = e => { const d = { ArrowDown: 24, ArrowUp: -24 }[e.key]; if (d) { e.preventDefault(); setBox($('seq').offsetHeight + d); save(); } };
+$('seq').onpointerup = () => save();
+const drawFree = () => { $('hold').textContent = `${ZH[state[4]]}上、${ZH[state[13]]}右、${ZH[state[22]]}前`; drawRuns(); $('undo').disabled = !freeLog.length; document.querySelector('#p-free .main').disabled = Cube.isSolved(state); };
+
+/* ── 填色 ── */
+$('palette').innerHTML = [...FACES].map(f => `<button role="radio" data-c="${f}" id="pal-${f}">${ZH[f]}<small></small></button>`).join('') + '<button role="radio" data-c="." id="pal-none" aria-label="清空單一格">清空<small>單格</small></button>';
+$('palette').onclick = e => { const b = e.target.closest('button'); if (b) { color = b.dataset.c; drawFill(); } };
+const NET = { U: [1, 2], L: [2, 1], F: [2, 2], R: [2, 3], B: [2, 4], D: [3, 2] }, NAME = { U: '上', L: '左', F: '前', R: '右', B: '後', D: '下' };
+$('net').innerHTML = Object.entries(NET).map(([f, [r, c]]) => `<div class="face" style="grid-area:${r}/${c}">${Array.from({ length: 9 }, (_, k) =>
+  `<button data-n="${FACES.indexOf(f) * 9 + k}" ${k === 4 ? 'disabled' : ''}>${k === 4 ? NAME[f] : ''}</button>`).join('')}</div>`).join('');
+function fillCell(i, log = true) {
+  if (i % 9 === 4 || state[i] === color) return;
+  if (log) fillLog.push(state.slice());
+  sample = false; state = state.slice(); state[i] = color; drawFill(); save();
+}
+let brush = false; // 按住拖曳可連續上色
+$('net').addEventListener('pointerdown', e => { const n = e.target.dataset.n; if (n && !e.target.disabled) { brush = true; fillLog.push(state.slice()); fillCell(+n, false); } });
+$('net').addEventListener('pointermove', e => { if (!brush) return; const n = document.elementFromPoint(e.clientX, e.clientY)?.dataset?.n; if (n) fillCell(+n, false); });
+const endBrush = () => { if (!brush) return; brush = false; if (fillLog.at(-1)?.join('') === state.join('')) { fillLog.pop(); drawFill(); } }; // 沒有改到任何格子就不佔「復原一步」
+addEventListener('pointerup', endBrush); addEventListener('pointercancel', endBrush);
+$('net').addEventListener('click', e => { if (e.detail === 0 && e.target.dataset.n) fillCell(+e.target.dataset.n); }); // 鍵盤
+const setFill = s => { fillLog.push(state.slice()); sample = false; state = s; drawFill(); save(); };
+$('clear').onclick = () => setFill(solved().map((c, i) => i % 9 === 4 ? c : '.'));
+$('full').onclick = () => setFill(solved());
+$('fillundo').onclick = () => { if (fillLog.length) { state = fillLog.pop(); drawFill(); save(); } };
+// 隨機填滿：base 是使用者自己填的部分，done 是補好的結果；結果沒被改過就可以再抽一次
+let auto = null;
+const bigNum = n => n < 1000000n ? n.toLocaleString() : n < 100000000n ? `約 ${Math.round(Number(n) / 10000).toLocaleString()} 萬` : n < 1000000000000n ? `約 ${(Number(n) / 1e8).toFixed(1)} 億` : `超過 ${Math.floor(Number(n / 1000000000000n)).toLocaleString()} 兆`;
+$('autofill').onclick = () => {
+  const again = auto?.done === state.join(''), base = again ? auto.base.split('') : state, ways = Cube.completions(base);
+  if (!ways.count || !base.includes('.')) return;
+  let next = ways.pick(); for (let i = 0; i < 20 && ways.count > 1n && next.join('') === state.join(''); i++) next = ways.pick();
+  auto = { base: base.join(''), done: next.join(''), n: base.filter(c => c === '.').length, count: ways.count };
+  if (again) { state = next; drawFill(); save(); } else setFill(next); // 重抽不另記一筆，「復原一步」直接回到自己填的樣子
+};
+function drawFill() {
+  const r = Cube.check(state); badCells = r.cells;
+  const again = auto?.done === state.join('');
+  if (r.blank) { // 還沒填完也先看有沒有機會還原
+    const ways = Cube.completions(state);
+    if (ways.count) r.message += ways.count === 1n ? '剩下的只有一種填法可以還原。' : `能還原的填法有${bigNum(ways.count)}種。`;
+    else { r.blank = 0; badCells = ways.cells; r.message += ways.cells.length ? '標出來的塊不可能有這種顏色組合，請再看一次。' : '但已填的顏色互相矛盾，怎麼補都不能還原，請檢查有沒有填錯。'; }
+  }
+  if (again) r.message = `已隨機填上 ${auto.n} 格，這是可以還原的方塊。`;
+  $('autofill').disabled = !r.blank && !(again && auto.count > 1n); $('autofill').textContent = again && auto.count > 1n ? '換一種填法' : '隨機填滿空格';
+  for (const f of FACES) { const b = $('pal-' + f), n = state.filter(c => c === f).length; b.setAttribute('aria-checked', f === color); b.lastChild.textContent = n + '/9'; }
+  $('pal-none').setAttribute('aria-checked', color === '.');
+  document.querySelectorAll('#net button').forEach(b => { const i = +b.dataset.n; b.dataset.c = state[i]; b.classList.toggle('err', badCells.includes(i)); b.setAttribute('aria-label', `${NAME[FACES[Math.floor(i / 9)]]}面第 ${i % 9 + 1} 格，${ZH[state[i]] || '未填'}`); });
+  const whole = Cube.isSolved(state); $('fillhold').textContent = `${ZH[hold.top]}色中心朝上、${ZH[hold.front]}色中心朝自己`;
+  $('fillmsg').textContent = whole && !again ? '這是完成的方塊。點格子改成你手上的顏色，或先全部清空。' : r.message; $('fillmsg').className = r.ok || r.blank ? '' : 'bad';
+  $('fillgo').disabled = $('fillsave').disabled = !r.ok || whole; $('fillundo').disabled = !fillLog.length; paint();
+}
+
+/* ── 跟著還原 ── */
+function say(m) {
+  const tip = { x2: '整顆方塊前後翻半圈，底面變成上面', x: '整顆方塊往後翻，前面變成上面', "x'": '整顆方塊往前翻，後面變成上面', z: '整顆方塊往右倒，左面變成上面', "z'": '整顆方塊往左倒，右面變成上面', z2: '整顆方塊往右倒兩次，底面變成上面' };
+  if (tip[m]) return tip[m];
+  const t = Cube.times(m), half = { U: '頂層轉半圈', D: '底層轉半圈', R: '右面轉半圈', L: '左面轉半圈', F: '前面轉半圈', B: '後面轉半圈', y: '整顆方塊水平轉半圈，後面變成前面' };
+  const cw = { U: '頂層往左轉', D: '底層往右轉', R: '右面往上轉', L: '左面往下轉', F: '前面順時針轉', B: '後面轉一下，上緣往左', y: '整顆方塊往左轉，右面變成前面' };
+  const ccw = { U: '頂層往右轉', D: '底層往左轉', R: '右面往下轉', L: '左面往上轉', F: '前面逆時針轉', B: '後面轉一下，上緣往右', y: '整顆方塊往右轉，左面變成前面' };
+  return (t === 2 ? half : t === 3 ? ccw : cw)[m[0]];
+}
+const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`); // 存檔的文字可能來自別人的檔案
+function teach(start, p = 0, steps = Lesson.solve(start).steps) {
+  const flat = [], bounds = [];
+  steps.forEach((s, step) => { bounds.push(flat.length); s.parts.forEach((q, part) => q.moves.forEach(move => flat.push({ move, step, part }))); });
+  lesson = { start, steps, flat, bounds }; pos = Math.max(0, Math.min(p | 0, flat.length));
+  state = Cube.apply(start, flat.slice(0, pos).map(x => x.move));
+}
+// 目前教學步驟：下一個要做的轉法屬於哪一步
+function currentStep() { return pos < lesson.flat.length ? lesson.flat[pos].step : lesson.steps.length; }
+function jump(p) { if (animating) return; playing = false; pos = Math.max(0, Math.min(p, lesson.flat.length)); state = Cube.apply(lesson.start, lesson.flat.slice(0, pos).map(x => x.move)); drawPlayer(); save(); }
+async function forward() {
+  if (animating || pos >= lesson.flat.length) return;
+  drawSay(lesson.flat[pos].move, true);
+  const m = lesson.flat[pos].move; await animate(m, speed); pos++;
+}
+$('next').onclick = async () => { if (playing || animating) return; await forward(); drawPlayer(); save(); };
+$('prev').onclick = async () => { if (playing || animating || !pos) return; await animate(Cube.invert(lesson.flat[pos - 1].move), speed); pos--; drawPlayer(); save(); };
+$('play').onclick = async () => {
+  if (playing) { playing = false; return; }
+  if (animating || pos >= lesson.flat.length) return;
+  const mine = lesson, end = lesson.bounds[currentStep() + 1] ?? lesson.flat.length; playing = true; drawPlayer();
+  while (playing && lesson === mine && pos < end) {
+    await forward(); if (pos < end) drawPlayer(); save();
+    if (playing && pos < end) await new Promise(r => setTimeout(r, speed * .35));
+  }
+  playing = false; if (showing()) drawPlayer();
+};
+$('speed').onchange = e => { speed = +e.target.value; save(); };
+const drawSay = (m, now) => { const el = $('say'); if (el) el.textContent = `${now ? '正在做' : '下一步'} ${m}：${say(m)}`; };
+// 一個小步驟的公式按鈕；from 是第一個轉法的編號，at 是做到哪裡
+const partsHTML = (parts, from, at) => { let p = from; return parts.map(q => `<div class="part"><h3>${esc(q.label)}</h3><div class="chips">${q.moves.map(m => { const i = p++; return `<button data-p="${i}" class="${i < at ? 'did' : i === at ? 'now' : ''}" aria-label="${m}，${say(m)}">${m}</button>`; }).join('')}</div></div>`).join(''); };
+// 播放列同時給「跟著還原」和課程示範使用
+const showing = () => tab === 'learn' || (inCourse() && course.mode === 'demo');
+const drawPlayer = () => inCourse() ? drawCourse() : drawLearn();
+function drawBar() {
+  const over = pos >= lesson.flat.length;
+  $('prev').disabled = !pos || playing; $('next').disabled = over || playing; $('play').disabled = over; $('play').textContent = playing ? '暫停' : '自動播放';
+}
+function drawLearn() {
+  $('drill').innerHTML = '';
+  const { steps, flat, bounds } = lesson, k = currentStep(), over = k === steps.length, st = steps[k];
+  const stage = over ? 8 : st.stage;
+  $('stages').innerHTML = Lesson.STAGES.map((s, i) => { const j = steps.findIndex(x => x.stage === i); return `<li><button data-s="${j}" class="${i < stage ? 'done' : ''}" ${i === stage ? 'aria-current="step"' : ''} ${j < 0 ? 'disabled title="這個方塊不需要這一段"' : ''}>${s.name}</button></li>`; }).join('');
+  { const box = $('stages'), cur = box.querySelector('[aria-current]')?.parentNode; if (cur) box.scrollLeft = cur.offsetLeft - box.offsetLeft - 16; }
+  if (over) $('lesson').innerHTML = `<h2>${flat.length ? '六面完成！' : '這顆方塊已經完成'}</h2><p class="see">${flat.length ? `一共做了 ${flat.length} 個動作。把這一組再走一次，或換一組新的打亂，公式會越來越熟。` : '先打亂它，或填入你手上的方塊，再回來學還原。'}</p><div class="row"><button class="main" data-act="again">換一組打亂</button>${flat.length ? '<button data-act="restart">從頭再走一次</button>' : ''}<button data-act="fill">填入我的方塊</button></div>`;
+  else {
+    const same = steps.map((s, i) => [s, i]).filter(([s]) => s.stage === st.stage), nth = same.findIndex(([, i]) => i === k) + 1;
+    $('lesson').innerHTML = `<p class="goal">${Lesson.STAGES[stage].goal}（第 ${nth} 小步，共 ${same.length} 小步）</p><h2>${esc(st.title)}</h2><p class="see">${esc(st.see)}</p>` +
+      partsHTML(st.parts, bounds[k], pos) +
+      `<p id="say" aria-live="polite"></p>` + (sample ? '<div class="row"><button data-act="fill">改用我手上的方塊</button><button data-act="again">換一組打亂</button></div><p class="goal">目前是隨機打亂的示範方塊。</p>' : '');
+    drawSay(flat[pos].move);
+  }
+  drawBar(); paint();
+}
+$('stages').onclick = e => { const j = e.target.dataset.s; if (j >= 0) jump(lesson.bounds[j]); };
+$('lesson').onclick = e => {
+  const { p, act } = e.target.dataset;
+  if (p) jump(+p);
+  if (animating || playing) return;
+  if (act === 'again') { teach(Cube.apply(solved(), Cube.scramble())); drawLearn(); save(); scrollTo(0, 0); }
+  if (act === 'restart') jump(0);
+  if (act === 'fill') { show('fill'); if (sample) $('clear').click(); }
+};
+
+/* ── 新手課程 ──
+   每關三種畫面：read 看說明、demo 看示範（用下面的播放列）、drill 練習。課程用自己的方塊，不會動到使用者的方塊。 */
+const TRACKS = { course: { levels: Course.LEVELS }, speed: { levels: Speed.LEVELS } }; // 新手課程、加速課程共用同一套畫面
+const inCourse = () => tab in TRACKS;
+let LEVELS = Course.LEVELS;
+let kept = null; // 進入課程前的方塊
+for (const t of Object.values(TRACKS)) t.at = { level: 0, mode: 'read', done: [], pick: -1 };
+let course = TRACKS.course.at;
+// drill：{round, start 題目, log 轉過的, target 指定結果, find 要找的塊, hint:{start, step, moves, open}, seen 看過幾次提示, ok, note}
+let drill = null, shown = []; // shown：第一關標示的塊
+let examples = []; // 這一關每種情形的示範題
+const front = () => hold.top === 'U' ? hold.front : 'B';
+const level = () => LEVELS[course.level];
+const canDrill = () => inCourse() && course.mode === 'drill' && !drill.ok && !drill.find;
+const clean = () => Cube.orient(Cube.SOLVED, 'U', front());
+const KIND = { 1: () => [...FACES], 2: () => Cube.EDGES.map(Cube.sort), 3: () => Cube.CORNERS.map(Cube.sort) };
+const PIECE = { 1: '中心塊', 2: '邊塊', 3: '角塊' };
+const LEAD = { 中心塊: 1, 邊塊: 2, 角塊: 3 };
+
+// 換到另一門課；離開時把練習到一半的題目留著
+let track = 'course';
+const stash = () => { stopClock(); if (drill) drill.broken = true; TRACKS[track].drill = drill; TRACKS[track].examples = examples; };
+function enter(t) { track = t; LEVELS = TRACKS[t].levels; course = TRACKS[t].at; drill = TRACKS[t].drill || null; examples = TRACKS[t].examples || []; shown = []; }
+// 出題、提示和過關條件：加速課程有自己的一套
+const example = i => level().speed ? Speed.make(level(), level().cases[i], front()) : Course.make(level().stage, level().cases[i].test, front());
+const reachedGoal = () => level().speed ? Speed.finished(level().set, state) : Course.reached(level().stage, state);
+const learned = new Set(); // 公式庫裡標記「記住了」的情形
+
+function courseFocus() {
+  if (course.mode === 'demo') return lesson.steps[currentStep()]?.focus || [];
+  if (course.mode === 'drill') return drill.ok && drill.find ? [drill.find] : drill.hint?.step.focus || [];
+  return shown;
+}
+function openLevel(n) {
+  if (animating) return;
+  playing = false; playLog = []; course.level = n; course.mode = 'read'; course.pick = -1; drill = null; shown = [];
+  stopClock(); examples = (level().cases || []).map((c, i) => example(i));
+  state = level().kind === 'parts' ? Course.scrambled(front()) : level().kind === 'final' ? Course.scrambled(front()) : examples[0]?.state || clean();
+  draw(); save();
+}
+function openDemo(i) {
+  if (animating) return;
+  if (course.mode === 'demo' && course.pick === i) examples[i] = example(i); // 同一種再按一次就換一題
+  playing = false; playLog = []; drill = null; course.mode = 'demo'; course.pick = i; teach(examples[i].state, 0, examples[i].steps); draw(); save(); toDrill();
+}
+// i 是第幾題；公式庫的題目由 pool（要練的情形）決定
+const roundOf = d => d.pool ? { name: d.pool.length > 1 ? '這是哪一種？' : level().cases[d.pool[0]].id, any: true } : level().rounds[d.round];
+function openRound(i, pool) {
+  if (animating) return;
+  const r = roundOf({ round: i, pool }); playing = false; playLog = []; course.mode = 'drill'; course.pick = -1;
+  drill = { round: i, pool, log: [], seen: 0, ok: false, note: '' };
+  if (r.find) { const all = KIND[r.find](); drill.find = all[Math.floor(Math.random() * all.length)]; state = Course.scrambled(front()); }
+  else if (r.path) { state = clean(); drill.target = Cube.apply(state, r.path).join(''); }
+  else if (level().speed) { const from = pool || (r.any ? level().cases.map((_, k) => k) : [r.only]); drill.one = from[Math.floor(Math.random() * from.length)]; state = Speed.make(level(), level().cases[drill.one], front(), true).state; }
+  else state = r.full ? Course.scrambled(front()) : Course.make(level().stage, r.test, front()).state;
+  drill.start = state.join('');
+  if (r.path) drill.hint = { start: state, step: { title: '照著轉', see: '', focus: [], parts: [{ label: '依序做這幾下', moves: Cube.expand(r.path) }] }, moves: Cube.expand(r.path), open: true, given: true };
+  draw(); save(); toDrill();
+}
+const toDrill = () => $(course.mode === 'drill' ? 'level' : 'drill').scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+// 練習時轉一下；轉完檢查有沒有達成
+async function drillTurn(move, auto, ms = auto ? speed : 220) {
+  if (animating || !canDrill() || ((drill.auto || running) && !auto)) return;
+  const d = drill; d.t0 ??= performance.now(); d.log.push(move); d.note = ''; await animate(move, ms);
+  if (drill === d) settle();
+}
+function settle() {
+  const d = drill, r = roundOf(d);
+  if (d.target ? Course.same(state, [...d.target]) : reachedGoal()) {
+    d.time = d.broken ? null : performance.now() - d.t0; // 中途離開過就不報時間
+    d.ok = true; d.auto = false; d.hint = r.path ? d.hint : null;
+    if (!d.pool && d.round === level().rounds.length - 1 && !course.done.includes(course.level)) course.done.push(course.level);
+  } else if (d.hint) { const at = Course.along(d.hint.start, d.hint.moves, state).at; if (at === d.hint.moves.length) { d.hint = null; d.note = '這一小步完成了。繼續做，或再看下一個提示。'; } }
+  drawCourse(); save();
+}
+function answer(i) {
+  if (course.mode !== 'drill' || !drill.find || drill.ok) return;
+  const n = [...Cube.CORNERS, ...Cube.EDGES].find(p => Cube.cells(p).includes(i)), piece = n ? Cube.pieceAt(state, n) : state[i];
+  if (piece === drill.find) { drill.note = ''; settleFind(); return; }
+  drill.note = `你點的是${ZH_(piece)}${PIECE[piece.length]}，有 ${piece.length} 個顏色。再找找看，也可以拖曳換角度。`; drawCourse();
+}
+function settleFind() { drill.ok = true; if (drill.round === level().rounds.length - 1 && !course.done.includes(course.level)) course.done.push(course.level); drawCourse(); save(); }
+const ZH_ = p => Cube.zh([...FACES].filter(f => p.includes(f)).join(''));
+function hintNow() {
+  const steps = level().speed ? Speed.hint(level(), state) : Course.hint(level().stage, state); if (!steps.length) return;
+  drill.hint = { start: state, step: steps[0], moves: steps[0].parts.flatMap(q => q.moves), open: false }; drill.seen++; drill.note = '';
+}
+async function showMe() { // 從目前的位置把這一小步做完
+  const d = drill, h = d.hint, p = Course.along(h.start, h.moves, state); if (p.at < 0 || animating) return;
+  const rest = h.moves.slice(p.at); if (p.half) rest[0] = p.half;
+  d.auto = true; drawCourse();
+  for (const m of rest) { if (drill !== d || !d.auto || d.ok || !inCourse()) break; await drillTurn(m, true); if (d.auto && !calm.matches) await new Promise(r => setTimeout(r, speed * .25)); }
+  d.auto = false; if (inCourse() && drill === d) drawCourse();
+}
+
+/* ── 公式庫 ── */
+// 這一關的公式會用到、但基本按鈕沒有的轉法
+const extraKeys = lv => { const algs = lv.cases ? lv.cases.map(c => c.alg) : lv.rounds.map(r => r.path); return ['r', 'l', 'f', 'u', 'M', 'S', 'D', 'B', 'x', 'z'].filter(k => algs.some(a => a.includes(k))); };
+const poolOf = p => { const all = level().cases.map((_, i) => i); return p === 'all' ? all : p === 'new' ? all.filter(i => !learned.has(level().cases[i].id)) : p === 'known' ? all.filter(i => learned.has(level().cases[i].id)) : p[0] === 'g' ? all.filter(i => level().cases[i].group === p.slice(1)) : [+p]; };
+function poolHTML() {
+  const n = poolOf('known').length, total = level().cases.length;
+  return `<p><b>已記住 ${n} 種，共 ${total} 種。</b>點下面的情形看示範，或直接練習辨認：</p><div class="row"><button class="main" data-pool="${n < total ? 'new' : 'all'}">${n && n < total ? '練還沒記住的' : '全部隨機練'}</button>${n ? '<button data-pool="known">複習記住的</button>' : ''}</div>`;
+}
+function cardsHTML() {
+  const { cases } = level(), groups = [...new Set(cases.map(c => c.group))];
+  return groups.map(g => `<section><div class="row back"><h3>${g}</h3><button data-pool="g${g}">練這一組</button></div><ul class="cases">${cases.map((c, i) => c.group !== g ? '' :
+    `<li><button data-demo="${i}" aria-pressed="${course.mode === 'demo' && course.pick === i}">${thumb(i)}<span><b>${c.id}${learned.has(c.id) ? ' ✓' : ''}</b><code>${c.alg}</code>${c.alts.map(a => `<small>或 ${a}</small>`).join('')}</span></button></li>`).join('')}</ul></section>`).join('');
+}
+function poolDrill() {
+  const d = drill, c = level().cases[d.one], many = d.pool.length > 1, told = d.ok || d.hint || !many;
+  const head = `<p class="goal">${many ? `從 ${d.pool.length} 種裡隨機出題` : '單一情形練習'}</p><h2>${told && c ? c.id : '這是哪一種？'}</h2>`;
+  if (d.ok) return `${head}<p id="say" role="status">完成！${d.seen ? '看了提示，' : ''}轉了 ${d.log.length} 下${d.time ? `，${Speed.show(d.time)} 秒` : ''}。</p>${c ? `<p class="alg"><code>${c.alg}</code></p>` : ''}<div class="row"><button class="main" data-pool="same">下一題</button>${c ? `<button data-know="${d.one}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button>` : ''}</div>`;
+  return `${head}<p>目標：${{ f2l: '把右前方的角塊和邊塊放好。', oll: '頂面全黃。', pll: '六面都完成。' }[level().set]}計時從第一下開始。</p>${turnHTML({})}`;
+}
+
+/* ── 計時器 ── 按住空白鍵或計時區，放開開始，再按一下停止 */
+let times = [], clock = { on: 'idle', at: 0, ms: null, scramble: '' }, tick = 0;
+const stopClock = () => { cancelAnimationFrame(tick); clock = { on: 'idle', at: 0, ms: null, scramble: clock.scramble }; };
+function newScramble() { const m = Cube.scramble(20); clock.scramble = m.join(' '); state = Cube.apply(clean(), m); }
+function timerHTML() {
+  if (!clock.scramble) newScramble(); else state = Cube.apply(clean(), Cube.expand(clock.scramble));
+  const ok = times.map(Speed.value).filter(Number.isFinite), best = ok.length ? Math.min(...ok) : null, n = times.length;
+  const stat = [['最快', best], ['最近 5 次平均', Speed.average(times, 5)], ['最近 12 次平均', Speed.average(times, 12)]];
+  return `<h3>打亂</h3><p class="scr"><code>${clock.scramble}</code></p><p class="goal">照上面打亂手上的方塊，${ZH.U}上、${ZH[front()]}前拿好。打亂後應該和 3D 方塊一樣。</p>
+    <div id="clock" class="${clock.on}" role="button" tabindex="0" aria-label="計時器，按住再放開開始，再按一下停止"><b>${Speed.show(clock.on === 'idle' ? clock.ms ?? 0 : 0)}</b><span id="clocktip">${clock.tip || '按住空白鍵，或按住這裡，放開就開始'}</span></div>
+    <div class="row"><button data-timer="new">換一組打亂</button>${n ? `<button data-timer="+2" aria-pressed="${times[n - 1].pen === '+2'}">上一次 +2 秒</button><button data-timer="DNF" aria-pressed="${times[n - 1].pen === 'DNF'}">上一次沒完成</button><button data-timer="del">刪除上一次</button>` : ''}</div>
+    <dl class="stats">${stat.map(([a, b]) => `<div><dt>${a}</dt><dd>${Speed.show(b)}</dd></div>`).join('')}<div><dt>次數</dt><dd>${n}</dd></div></dl>
+    <p class="goal">平均會去掉最快和最慢各一次再計算。${n ? `成績存在這個瀏覽器裡，最多保留 500 次。` : ''}</p>
+    ${n ? `<ol class="times" reversed>${times.slice(-12).map((r, i, a) => `<li value="${n - a.length + i + 1}">${Speed.show(Speed.value(r))}${r.pen === '+2' ? '（+2）' : ''}</li>`).reverse().join('')}</ol>` : ''}`;
+}
+const timing = () => inCourse() && level().kind === 'timer' && !document.querySelector('dialog[open]');
+const paintClock = () => { const el = $('clock'); if (el) { el.className = clock.on; el.firstChild.textContent = Speed.show(clock.on === 'run' ? performance.now() - clock.at : 0); } };
+const tip = t => { if ($('clocktip')) $('clocktip').textContent = t; };
+function press() { // 按下：正在計時就停止，否則準備開始
+  if (clock.on === 'run') {
+    cancelAnimationFrame(tick); const ms = performance.now() - clock.at;
+    times.push({ t: Math.round(ms), pen: '', s: clock.scramble }); times = times.slice(-500);
+    if (!course.done.includes(course.level)) course.done.push(course.level);
+    clock = { on: 'done', at: performance.now(), ms, scramble: '' }; newScramble(); clock.on = 'idle'; clock.wait = true; clock.tip = '完成！下一組打亂已經準備好'; draw(); save(); $('clock').focus({ preventScroll: true }); return;
+  }
+  if (clock.on === 'idle' && !clock.wait) { clock.on = 'hold'; paintClock(); tip('放開就開始'); }
+}
+function release() {
+  if (clock.wait) { clock.wait = false; return; } // 停止那一下放開，不算開始
+  if (clock.on !== 'hold') return;
+  clock.on = 'run'; clock.at = performance.now(); clock.tip = ''; tip('再按一下停止');
+  const run = () => { if (clock.on !== 'run') return; paintClock(); tick = requestAnimationFrame(run); }; run();
+}
+$('drill').addEventListener('pointerdown', e => { if (e.target.closest('#clock')) { e.preventDefault(); press(); } });
+addEventListener('pointerup', release);
+addEventListener('pointercancel', () => { if (clock.on === 'hold') { clock.on = 'idle'; paintClock(); } clock.wait = false; });
+addEventListener('keydown', e => { if (!timing() || e.repeat && e.code === 'Space' && e.preventDefault() === undefined) return; if (clock.on === 'run' || (e.code === 'Space' && !e.target.closest('button'))) { e.preventDefault(); press(); } });
+addEventListener('keyup', e => { if (timing() && (e.code === 'Space' || clock.wait)) { if (clock.on === 'hold') e.preventDefault(); release(); } });
+function timerAct(a) {
+  if (clock.on === 'run') return;
+  if (a === 'new') { clock.tip = ''; clock.ms = null; newScramble(); }
+  else if (a === 'del') { times.pop(); clock.ms = null; clock.tip = ''; }
+  else { const r = times.at(-1); if (r) { r.pen = r.pen === a ? '' : a; clock.ms = Speed.value(r); } }
+  draw(); save();
+}
+
+// 從上面往下看的小圖：中間是頂面，四邊是側面最上面一排
+function topView(s, yellow) {
+  const c = i => `<i data-c="${yellow && s[i] !== 'U' ? '.' : s[i]}"></i>`, gap = '<i></i>';
+  const row = (l, k, r) => c(l) + c(k) + c(k + 1) + c(k + 2) + c(r);
+  return `<span class="top" aria-hidden="true">${gap}${c(47)}${c(46)}${c(45)}${gap}${row(36, 0, 11)}${row(37, 3, 10)}${row(38, 6, 9)}${gap}${c(18)}${c(19)}${c(20)}${gap}</span>`;
+}
+// 從右前上方看的小圖，只畫角塊、邊塊和中心，其他淡掉
+function isoView(s) {
+  const want = [Cube.sort('D' + s[22] + s[13]), Cube.sort(s[22] + s[13])], keep = new Set([4, 13, 22]);
+  for (const n of [...Cube.CORNERS, ...Cube.EDGES]) if (want.includes(Cube.pieceAt(s, n))) Cube.cells(n).forEach(i => keep.add(i));
+  const at = (x, y, z) => `${(50 + (x - z) * 13).toFixed(1)},${(46 + (x + z) * 7 - y * 15).toFixed(1)}`;
+  const cell = i => { const { pos: [x, y, z], face } = STICKERS[i], a = .5, b = .42; // 方格四個角
+    const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => face === 'U' ? at(x + u * b, y + a, z + v * b) : face === 'R' ? at(x + a, y + u * b, z + v * b) : at(x + u * b, y + v * b, z + a));
+    return `<polygon points="${pts.join(' ')}" fill="${keep.has(i) ? COLOR[s[i]] : i < 9 ? '#8d7f86' : '#c9bcc2'}"/>`; };
+  return `<svg class="iso" viewBox="6 0 88 92" aria-hidden="true"><path d="M50 2 91 24 91 69 50 91 9 69 9 24Z" fill="#15090f"/>${[0, 9, 18].flatMap(f => [0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => cell(f + k))).join('')}</svg>`;
+}
+const thumb = i => { const v = level().view || (level().set === 'f2l' && 'iso'); return !v ? '' : v === 'iso' ? isoView(ready(examples[i])) : topView(ready(examples[i]), v === 'top'); };
+const ready = ex => { const p = ex.steps[0].parts, n = level().speed ? p.findIndex(q => !/^(轉 U 擺好|把空位)/.test(q.label)) : p.length - 1; return Cube.apply(ex.state, p.slice(0, n).flatMap(q => q.moves)); }; // 擺好、還沒做公式
+function drawCourse() {
+  $('lesson').innerHTML = ''; // 兩頁共用「下一步」的說明列
+  const lv = level(), n = course.level, key = lv.key;
+  $('levels').innerHTML = LEVELS.map((l, i) => `<li><button data-l="${i}" class="${course.done.includes(i) ? 'done' : ''}" ${i === n ? 'aria-current="step"' : ''}><small>${course.done.includes(i) ? '✓' : i + 1}</small>${l.name}</button></li>`).join('');
+  { const box = $('levels'), cur = box.querySelector('[aria-current]').parentNode; box.scrollLeft = cur.offsetLeft - box.offsetLeft - 16; }
+  const cases = (lv.kind === 'lib' ? [] : lv.cases || []).map((c, i) => `<li><button data-demo="${i}" aria-pressed="${course.pick === i && course.mode === 'demo'}">${thumb(i)}<span><b>${c.name}</b>${c.see}${c.alg ? `<code>${c.alg}</code>` : ''}</span></button></li>`).join('');
+  // 練習時收起說明，讓題目和按鈕靠近方塊
+  $('level').innerHTML = course.mode === 'drill' ? `<div class="row back"><p class="goal">第 ${n + 1} 關：${lv.name}</p><button data-l="${n}">回到說明</button></div>` : `<p class="goal">第 ${n + 1} 關，共 ${LEVELS.length} 關</p><h2>${lv.name}</h2><p class="see">${lv.goal}</p>${lv.text.map(t => `<p>${t}</p>`).join('')}` +
+    (key ? `<p class="alg"><b>${Lesson.NAME[key]}</b><code>${Lesson.ALG[key]}</code></p>` : '') +
+    (lv.parts ? `<ul class="cases">${lv.parts.map(([a, b], i) => `<li><button data-part="${i}" aria-pressed="${course.mode === 'read' && course.pick === i}"><span><b>${a}</b>${b}</span></button></li>`).join('')}</ul>` : '') +
+    (lv.moves ? `<div class="chips">${lv.moves.map(m => `<button data-try="${m}" aria-label="${m}，${say(m)}">${m}</button>`).join('')}</div><p id="trysay" class="goal" role="status">按一下，看 3D 方塊怎麼轉。</p>` : '') +
+    (cases ? `<h3>看示範</h3>${lv.view ? '<p class="goal">小圖是從上面往下看，已經擺成可以做公式的樣子，下方是前面。</p>' : lv.set === 'f2l' ? '<p class="goal">小圖是從右前方看，已經擺成可以做公式的樣子。</p>' : ''}<ul class="cases">${cases}</ul>` : '');
+  $('drill').innerHTML = lv.kind === 'timer' ? timerHTML() : course.mode === 'demo' ? demoHTML() : course.mode === 'drill' ? drillHTML() : lv.kind === 'lib' ? poolHTML() : `<div class="row"><button class="main" data-round="0">${lv.kind === 'final' ? '開始挑戰' : '開始練習'}</button></div>`;
+  placeBox(); drawRuns();
+  $('cards').innerHTML = lv.kind === 'lib' && course.mode !== 'drill' ? cardsHTML() : ''; $('sheet').hidden = !!lv.speed;
+  if (course.mode === 'demo') { drawBar(); if (pos < lesson.flat.length) drawSay(lesson.flat[pos].move); }
+  paint();
+}
+function demoHTML() {
+  const { steps, flat, bounds } = lesson, k = currentStep(), st = steps[k], i = course.pick, c = level().cases[i], lib = level().kind === 'lib', name = c.name || c.id;
+  const again = `<button data-demo="${i}">換一個例子</button>${lib ? `<button data-know="${i}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button><button class="main" data-pool="${i}">練這一種</button>` : '<button class="main" data-round="0">我來練習</button>'}`;
+  if (!st) return `<h2>示範完成</h2><p>「${name}」就是這樣做。</p><div class="row"><button data-p="0">再看一次</button>${again}</div>`;
+  return `<p class="goal">示範：${name}${steps.length > 1 ? `（第 ${k + 1} 小步，共 ${steps.length} 小步）` : ''}。按下面的「下一步」或「自動播放」。</p><h2>${st.title}</h2><p class="see">${st.see}</p>${partsHTML(st.parts, bounds[k], pos)}<p id="say" aria-live="polite"></p><div class="row">${again}</div>`;
+}
+function drillHTML() {
+  if (drill.pool) return poolDrill();
+  const lv = level(), d = drill, r = lv.rounds[d.round], lastRound = d.round === lv.rounds.length - 1, lastLevel = course.level === LEVELS.length - 1;
+  const ask = d.find ? `點一下${ZH_(d.find)}${PIECE[d.find.length]}` : r.name, head = `<p class="goal">練習第 ${d.round + 1} 題，共 ${lv.rounds.length} 題</p><h2>${ask}</h2>`;
+  if (d.ok) {
+    const well = d.find ? `找到了，有圓點的就是${ZH_(d.find)}${PIECE[d.find.length]}。` : lv.kind === 'final' ? (d.seen ? `六面完成！這次看了 ${d.seen} 次提示。再挑戰一次，看能不能少看幾次。` : '六面完成，而且沒有看提示。你已經學會還原魔術方塊了！') : `完成！一共轉了 ${d.log.length} 下${lv.speed && !d.target && d.time ? `，${Speed.show(d.time)} 秒` : ''}。`;
+    return `${head}<p id="say" role="status">${well}</p><div class="row">${!lastRound ? `<button class="main" data-round="${d.round + 1}">下一題</button>` : !lastLevel ? `<button class="main" data-l="${course.level + 1}">下一關：${LEVELS[course.level + 1].name}</button>` : ''}<button data-round="${d.round}">${lv.kind === 'final' ? '再挑戰一次' : '同一種再練一題'}</button></div>`;
+  }
+  if (d.find) return `${head}<p>直接點 3D 方塊或鏡子裡的貼紙，拖曳可以換角度。</p>${d.note ? `<p id="say" role="status">${d.note}</p>` : ''}<div class="row"><button data-round="${d.round}">換一題</button></div>`;
+  return `${head}<p>拖曳貼紙轉動，或用下面的按鈕。${r.path ? '' : `目標：${lv.kind === 'final' ? '六面都完成。' : lv.goal}`}</p>${turnHTML(r)}`;
+}
+// 轉動按鈕、提示和操作列
+function turnHTML(r) {
+  const lv = level(), d = drill, h = d.hint, p = h && Course.along(h.start, h.moves, state), key = m => `<button data-turn="${m}" aria-label="${m}，${say(m)}">${m}</button>`;
+  const help = !h ? '' : `<div class="hint">${h.given ? '' : `<h3>${h.step.title}</h3><p>${h.step.see}</p>`}${h.open ? partsHTML(h.step.parts, 0, p.at) : ''}${p.at < 0 ? `<p class="bad">和${h.given ? '題目' : '提示'}不一樣了。按「復原一步」退回${h.given ? '' : '，或按「重新提示」從現在的樣子往下教'}。</p>` : p.half ? '<p>半圈轉了一半，再轉一次。</p>' : ''}
+    <div class="row">${h.open ? '' : '<button data-do="open">看公式</button>'}${p.at < 0 ? '' : `<button data-do="auto">${d.auto ? '暫停' : '做給我看'}</button>`}</div></div>`;
+  const more = lv.speed ? extraKeys(lv) : [];
+  return `${d.note ? `<p id="say" role="status">${d.note}</p>` : ''}
+    <div class="keys six">${['R', 'U', 'F', 'L', 'y', "R'", "U'", "F'", "L'", "y'"].map(key).join('')}</div>${more.length ? `<div class="keys more">${more.flatMap(m => [m, m + "'"]).map(key).join('')}</div>` : ''}
+    <div class="row">${r.path ? '' : `<button data-do="hint">${h ? '重新提示' : '提示'}</button>`}<button data-do="undo" ${d.log.length ? '' : 'disabled'}>復原一步</button><button data-do="retry" ${d.log.length ? '' : 'disabled'}>重來這一題</button>${r.path ? '' : `<button ${d.pool ? 'data-pool="same"' : `data-round="${d.round}"`}>換一題</button>`}</div>${help}`;
+}
+$('p-course').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const { l, demo, part, round, turn, p, pool, know } = b.dataset, act = b.dataset.do, to = b.dataset.try;
+  if (act === 'auto') { if (drill.auto) drill.auto = false; else showMe(); return; }
+  if (animating || drill?.auto || running) return;
+  if (b.dataset.timer) { timerAct(b.dataset.timer); return; }
+  if (l) { openLevel(+l); scrollTo(0, 0); }
+  else if (demo) openDemo(+demo);
+  else if (round) openRound(+round);
+  else if (pool) openRound(0, pool === 'same' ? drill.pool : poolOf(pool));
+  else if (know) { const id = level().cases[know].id; if (!learned.delete(id)) learned.add(id); const all = level().cases.every(c => learned.has(c.id)), k = course.done.indexOf(course.level); if (all && k < 0) course.done.push(course.level); if (!all && k >= 0) course.done.splice(k, 1); drawCourse(); save(); }
+  else if (turn) drillTurn(turn);
+  else if (part) { if (course.mode !== 'read') { course.mode = 'read'; drill = null; playLog = []; } course.pick = +part; shown = KIND[LEAD[level().parts[part][0]]](); draw(); }
+  else if (to) { if (course.mode !== 'read') { course.mode = 'read'; drill = null; playLog = []; state = clean(); draw(); } $('trysay').textContent = `${to}：${say(to)}`; playLog.push(to); await animate(to, 500); drawRuns(); }
+  else if (p && course.mode === 'demo') jump(+p);
+  else if (act === 'hint') { hintNow(); drawCourse(); save(); }
+  else if (act === 'open') { drill.hint.open = true; drawCourse(); }
+  else if (act === 'undo') { const d = drill; if (!d.log.length) return; d.note = ''; await animate(Cube.invert(d.log.pop()), 220); drawCourse(); save(); }
+  else if (act === 'retry') { state = [...drill.start]; drill.log = []; drill.note = ''; if (!drill.hint?.given) drill.hint = null; drawCourse(); save(); }
+};
+$('sheet').querySelector('div').innerHTML = `<table><tbody>${[['頂底互換', Lesson.ALG.corner, '白色朝右'], ['倒著做', "(R U R' U')^(-1)", '白色朝前'], ['做 3 次', "(R U R' U')^3", '白色朝上'], ['右插', Lesson.ALG.right, '邊塊停在前面'], ['左插', Lesson.ALG.left, '邊塊停在右面'],
+  ...[['cross', '線擺橫的，L 擺左後'], ['sune', '魚頭擺左前'], ['corners', '同色的兩角在左'], ['edges', '完成的一面在後']].map(([k, w]) => [Lesson.NAME[k], Lesson.ALG[k], w])].map(([a, b, c]) => `<tr><th>${a}</th><td><code>${b}</code></td><td>${c}</td></tr>`).join('')}</tbody></table>`;
+$('mine').dataset.text = `${Object.keys(Lesson.NAME).map(k => `${Lesson.NAME[k]} = ${Lesson.ALG[k]}`).join('\n')}\n#--------\n頂十字   # 想做哪一條，就寫哪個名字`;
+// 記住學到哪裡；練習到一半也會留著
+function snapTrack(t) {
+  const now = t === track && inCourse(), at = TRACKS[t].at, d = now ? drill : TRACKS[t].drill;
+  return { level: at.level, done: at.done, drill: at.mode === 'drill' && d && !d.ok ? { round: d.round, pool: d.pool, one: d.one, start: d.start, log: d.log, seen: d.seen, find: d.find } : null };
+}
+function readTrack(t, c) {
+  const { at, levels } = TRACKS[t]; if (!c || !levels[c.level]) return;
+  at.level = c.level; at.done = (Array.isArray(c.done) ? c.done : []).filter(i => levels[i]); TRACKS[t].resume = c.drill;
+}
+function readExtra(d) {
+  for (const id of Array.isArray(d.learned) ? d.learned : []) learned.add(String(id));
+  times = (Array.isArray(d.times) ? d.times : []).filter(r => Number.isFinite(r?.t) && r.t > 0).map(r => ({ t: r.t, pen: ['+2', 'DNF'].includes(r.pen) ? r.pen : '', s: String(r.s || '') })).slice(-500);
+}
+function resumeCourse() {
+  if (drill && course.mode === 'drill') { state = Cube.apply([...drill.start], drill.log); return; } // 從別的分頁回來
+  if (course.mode === 'demo') { course.mode = 'read'; }
+  const r = TRACKS[track].resume, lv = level(); TRACKS[track].resume = null; openLevel(course.level);
+  if (!r || !Array.isArray(r.log)) return;
+  if (r.pool && !(lv.kind === 'lib' && Array.isArray(r.pool) && r.pool.length && r.pool.every(i => lv.cases[i]))) return;
+  if (!r.pool && (!lv.rounds[r.round] || lv.rounds[r.round].path || lv.rounds[r.round].find)) return;
+  if (!/^[URFDLB]{54}$/.test(r.start)) return;
+  try { const s = Cube.apply([...r.start], r.log); if (!Cube.check(s).ok) return; course.mode = 'drill'; drill = { round: r.round, pool: r.pool, one: r.one, broken: true, start: r.start, log: r.log, seen: r.seen | 0, ok: false, note: '' }; state = s; } catch { /* 存檔壞了就從說明開始 */ }
+}
+
+/* ── 原視角：拿法與觀看角度 ── */
+// 換拿法只是把整顆方塊換個方向，不會動到打亂的狀態
+function rehold() {
+  if (tab === 'learn') { // 從目前這一小步的開頭，用新的拿法重新安排教學
+    const from = lesson.bounds[currentStep()] ?? lesson.flat.length;
+    teach(held(Cube.apply(lesson.start, lesson.flat.slice(0, from).map(x => x.move))));
+  } else if (!inCourse()) { state = held(state); freeLog = []; }
+  if (inCourse()) { kept = held(kept); openLevel(course.level); }
+  fillLog = fillLog.map(held);
+}
+function drawHold() {
+  for (const [id, k] of [['picktop', 'top'], ['pickfront', 'front']]) $(id).innerHTML = [...FACES].map(f =>
+    `<button role="radio" id="${id}-${f}" data-c="${f}" aria-checked="${hold[k] === f}" ${k === 'front' && (f === hold.top || f === OPP(hold.top)) ? 'disabled' : ''}>${ZH[f]}</button>`).join('');
+  $('holdnow').textContent = `目前：${holdText()}`;
+}
+function setHold(top, front) {
+  if (front === top || front === OPP(top)) front = [...'BFRLUD'].find(f => f !== top && f !== OPP(top));
+  hold = { top, front }; rehold(); drawHold(); draw(); save();
+}
+$('sethold').onclick = () => { if (animating) return; playing = false; draw(); drawHold(); $('keepview').textContent = '記住目前的觀看角度'; $('holdbox').showModal(); };
+$('picktop').onclick = e => { const c = e.target.dataset.c; if (c) { setHold(c, hold.front); $('picktop-' + c).focus(); } };
+$('pickfront').onclick = e => { const c = e.target.dataset.c; if (c) { setHold(hold.top, c); $('pickfront-' + c).focus(); } };
+$('keepview').onclick = () => { angle[mirrors ? 'on' : 'off'] = [rx, ry]; $('keepview').textContent = '已記住這個角度'; save(); };
+$('holdreset').onclick = () => { angle = {}; [rx, ry] = home(); look(); $('keepview').textContent = '記住目前的觀看角度'; setHold(HOLD.top, HOLD.front); };
+$('holdok').onclick = () => $('holdbox').close();
+
+/* ── 存檔：登入時存在使用者自己的私人空間，否則存在這個瀏覽器 ── */
+let opened = null; // 最近載入或儲存的存檔
+let cloud = null, cloudItems = new Map(), downloads = null, sureId = null, cloudNote = 'wait';
+const LOCAL = 'cube-trainer-saves';
+const readLocal = () => { try { return new Map(Object.entries(JSON.parse(localStorage.getItem(LOCAL)) || {})); } catch { return new Map(); } };
+const writeLocal = m => localStorage.setItem(LOCAL, JSON.stringify(Object.fromEntries(m)));
+// 同一顆方塊兩邊都有時，用比較新的那一份
+const newer = (a, b) => !b || (a?.savedAt || 0) > (b.savedAt || 0);
+const merged = () => { const m = new Map(cloudItems); for (const [k, r] of readLocal()) if (newer(r, m.get(k))) m.set(k, r); return m; };
+const allSaves = () => [...merged()].flatMap(([, r]) => { try { return [Records.read(r)]; } catch { return []; } }).sort((a, b) => b.savedAt - a.savedAt);
+const libMsg = (t, bad) => { $('libmsg').textContent = t; $('libmsg').className = bad ? 'bad' : ''; };
+const two = n => String(n).padStart(2, '0'), when = t => { const d = new Date(t); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+// 要存的內容：還原中存「開始時的方塊＋解法＋進度」，其他分頁存目前的方塊
+function current() {
+  if (tab === 'learn') return lesson.flat.length ? { state: lesson.start.join(''), steps: lesson.steps, pos } : null;
+  if (!Cube.check(state).ok || Cube.isSolved(state)) return null;
+  const s = state.join(''); return opened?.state === s ? { state: s, steps: opened.steps, pos: opened.pos } : { state: s, steps: Lesson.solve(state).steps, pos: 0 };
+}
+async function put(rec) {
+  const key = Records.id(rec.state);
+  if (cloud) try { await cloud.doc(key).set(rec); cloudItems.set(key, rec); const m = readLocal(); if (m.delete(key)) writeLocal(m); return '已存到你的帳號'; } catch (e) {
+    if (e?.code === 'quota_exceeded') throw new Error('存檔空間滿了，請先刪除不需要的存檔。');
+    if (e?.code !== 'unavailable' && e?.code !== 'resource_exhausted') { cloud = null; cloudNote = 'off'; } // 這位使用者不能寫入，改存瀏覽器
+  }
+  const m = readLocal(); m.set(key, rec);
+  try { writeLocal(m); } catch { throw new Error('這個瀏覽器不允許存檔。可以改用「存成檔案」。'); }
+  return '已存在這個瀏覽器';
+}
+function drawLibrary() {
+  const saves = allSaves(), now = current(), same = now && saves.find(r => r.id === Records.id(now.state));
+  $('savename').disabled = $('savego').disabled = !now; $('savego').textContent = same ? '更新存檔' : '儲存';
+  $('where').textContent = cloudNote === 'ok' ? '存檔放在你的帳號裡，換一台電腦或手機登入也看得到，其他人看不到。' : cloudNote === 'wait' ? '正在連接你的帳號…目前先顯示這個瀏覽器裡的存檔。' : '目前存在這個瀏覽器裡。要換裝置使用，請先存成檔案。';
+  const face = (s, k) => `<span>${[...s.slice(k * 9, k * 9 + 9)].map(c => `<i data-c="${c}"></i>`).join('')}</span>`;
+  $('saves').innerHTML = saves.map(r => `<li data-id="${r.id}"><div class="thumb" aria-hidden="true">${face(r.state, 0)}${face(r.state, 2)}${face(r.state, 1)}</div>
+    <div><b>${esc(r.name)}</b><small>${when(r.savedAt)}，解法共 ${r.total} 步，${r.pos >= r.total ? '已完成' : r.pos ? `做到第 ${r.pos} 步` : '還沒開始'}</small></div>
+    <div class="row"><button data-do="learn">${r.pos && r.pos < r.total ? '接續解法' : '看解法'}</button><button data-do="fill">載入方塊</button>${downloads || !window.claude?.use ? '<button data-do="file">存成檔案</button>' : ''}<button data-do="del" class="${sureId === r.id ? 'sure' : ''}">${sureId === r.id ? '確定刪除？' : '刪除'}</button></div></li>`).join('') || '<li><p>還沒有存檔。</p></li>';
+}
+function openLibrary(saving) {
+  if (animating) return; if (playing) { playing = false; drawLearn(); }
+  sureId = null; const now = current(), same = now && allSaves().find(r => r.id === Records.id(now.state));
+  $('savename').value = same ? same.name : now ? `方塊 ${when(Date.now())}` : '';
+  libMsg(now ? '' : '目前的方塊已經完成或還沒填好，所以不能存。'); drawLibrary(); $('library').showModal();
+  if (saving && now) $('savename').select();
+}
+function openRecord(r, where) {
+  opened = r; sample = false; playing = false; state = [...r.state]; hold = { top: state[4], front: state[22] }; // 連同存檔時的拿法一起還原
+  freeLog = []; fillLog = [];
+  if (where === 'learn') teach(state, r.pos >= r.total ? 0 : r.pos, r.steps);
+  tab = where; badCells = []; draw(); save(); $('library').close(); scrollTo(0, 0);
+}
+document.querySelectorAll('[data-lib]').forEach(b => b.onclick = () => openLibrary(b.dataset.lib === 'save'));
+$('libclose').onclick = () => $('library').close();
+$('saveform').onsubmit = async e => {
+  e.preventDefault(); const now = current(); if (!now) return;
+  const rec = Records.make({ ...now, name: $('savename').value.trim() || `方塊 ${when(Date.now())}` });
+  $('savego').disabled = true; libMsg('儲存中…');
+  try { const place = await put(rec); opened = Records.read(rec); sample = false; libMsg(`「${rec.name}」${place}，包含完整解法。`); if (tab === 'learn') drawLearn(); save(); }
+  catch (err) { libMsg(err.message, true); }
+  drawLibrary();
+};
+$('saves').onclick = async e => {
+  const act = e.target.dataset.do, id = e.target.closest('li')?.dataset.id; if (!act) return;
+  const r = allSaves().find(x => x.id === id); if (!r) return;
+  if (act === 'learn' || act === 'fill') return openRecord(r, act);
+  if (act === 'file') {
+    const text = JSON.stringify(Records.make(r), null, 1), filename = `${r.name.replace(/[\\/:*?"<>|]/g, '-')}.json`;
+    if (downloads) try { await downloads.save({ filename, data: text }); libMsg(`已把「${r.name}」存成檔案。`); } catch (err) { libMsg(err?.code === 'declined' ? '沒有存成檔案。' : '這裡不能存檔案，請改用電腦的瀏覽器開啟。', err?.code !== 'declined'); }
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+    return;
+  }
+  if (sureId !== id) { sureId = id; drawLibrary(); document.querySelector('#saves .sure')?.focus(); return; }
+  sureId = null;
+  try { if (cloudItems.has(id)) { if (!cloud) throw 0; await cloud.doc(id).delete(); cloudItems.delete(id); } const m = readLocal(); if (m.delete(id)) writeLocal(m); libMsg(`已刪除「${r.name}」。`); }
+  catch { libMsg('刪除沒有成功，請再試一次。', true); }
+  drawLibrary();
+};
+$('pickfile').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    if (f.size > 300000) throw new Error('這個檔案太大，不是魔術方塊教室的存檔。');
+    let data; try { data = JSON.parse(await f.text()); } catch { throw new Error('讀不懂這個檔案，請選擇從這裡存出來的 .json 檔。'); }
+    const r = Records.read(data), old = allSaves().find(x => x.id === r.id);
+    if (old) libMsg(`「${old.name}」是同一顆方塊，已經在存檔裡，沒有覆蓋。`); else libMsg(`「${r.name}」${await put(Records.make(r))}。`);
+    drawLibrary();
+  } catch (err) { libMsg(err.message, true); }
+};
+async function connect() {
+  const use = n => Promise.resolve(window.claude?.use?.(n)).catch(() => null);
+  use('downloads').then(d => { downloads = d; if ($('library').open) drawLibrary(); });
+  const [db, user] = await Promise.all([use('db'), use('user')]), uid = db && await user?.id();
+  const off = () => { cloudNote = 'off'; if ($('library').open) drawLibrary(); };
+  if (!uid) return off();
+  const box = db.collection('data/users/' + uid); let synced = false;
+  const timer = setTimeout(off, 10000);
+  box.onSnapshot(async snap => {
+    cloudItems = new Map(snap.docs.map(d => [d.id, d.data()]));
+    if (!snap.metadata.fromCache) {
+      clearTimeout(timer);
+      if (!synced) { synced = true; cloud = box; cloudNote = 'ok'; for (const [k, r] of readLocal()) if (newer(r, cloudItems.get(k))) await put(r).catch(() => {}); } // 連上前先存在瀏覽器的，補存到帳號
+    }
+    if ($('library').open) drawLibrary();
+  }, () => { clearTimeout(timer); cloud = null; off(); });
+}
+
+/* ── 分頁、鍵盤、保存 ── */
+function show(t) {
+  if (animating) return;
+  playing = false;
+  if (inCourse() && t !== tab) { stash(); state = kept; tab = ''; } // 課程用自己的方塊，離開時換回原本那顆
+  if (tab !== t) { // 離開時轉回原來的拿法
+    if (tab === 'free') freeLog.push(...Cube.turnsTo(state, hold.top, hold.front));
+    state = held(state); if (tab === 'free') freeKey = state.join('');
+    if (t === 'free' && state.join('') !== freeKey) freeLog = []; // 方塊在別頁變過，舊的復原紀錄不能用
+  }
+  if (t === 'free' && !Cube.check(state).ok) { fillLog.push(state.slice()); state = solved(); $('seqmsg').className = ''; $('seqmsg').textContent = '填到一半的方塊不能轉動，先從完成狀態開始。到「填入我的方塊」按「復原一步」可以找回來。'; }
+  if (t === 'learn' && !Cube.check(state).ok) { tab = 'fill'; t = 'fill'; }
+  if (t === 'learn' && tab !== 'learn') { const r = opened?.state === state.join('') ? opened : null; teach(state, r?.pos, r?.steps); } // 載入的方塊沒被改過，就用存檔裡的解法
+  if (TRACKS[t] && tab !== t) { kept = state; tab = t; enter(t); resumeCourse(); }
+  tab = t; badCells = []; draw(); save();
+}
+function draw() {
+  placeBox();
+  $('p-course').setAttribute('aria-labelledby', 'tab-' + (inCourse() ? tab : 'course'));
+  for (const n of ['course', 'speed', 'free', 'fill', 'learn']) { if (n !== 'speed') $('p-' + n).hidden = n === 'course' ? !inCourse() : n !== tab; $('tab-' + n).setAttribute('aria-selected', n === tab); }
+  $('bar').hidden = !showing(); $('stage').classList.toggle('learn', showing()); $('hold').textContent = tab === 'learn' ? '有圓點的是現在要找的塊' : inCourse() ? `${ZH.U}上、${ZH[clean()[13]]}右、${ZH[front()]}前` : holdText();
+  ({ free: () => { paint(); drawFree(); }, fill: drawFill, learn: drawLearn, course: drawCourse, speed: drawCourse })[tab]();
+}
+document.querySelector('nav').onclick = e => e.target.dataset.tab && show(e.target.dataset.tab);
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { show(b.dataset.go); scrollTo(0, 0); });
+addEventListener('keydown', e => {
+  if (document.querySelector('dialog[open]') || e.target.closest('input,select,textarea,#grip') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (showing()) { if (e.key === 'ArrowRight') $('next').click(); else if (e.key === 'ArrowLeft') $('prev').click(); else if (e.key === ' ' && !e.target.closest('button')) { e.preventDefault(); $('play').click(); } }
+  else if ((tab === 'free' || canDrill()) && /^[urfdlbxyz]$/i.test(e.key)) (tab === 'free' ? doFree : drillTurn)(('xyz'.includes(e.key.toLowerCase()) ? e.key.toLowerCase() : e.key.toUpperCase()) + (e.shiftKey ? "'" : ''));
+});
+const KEY = 'cube-trainer-1';
+const PLAN = 5; // 教學步驟改版時加 1：舊進度的步數對不上，就從當時的方塊狀態重新安排
+const snap = () => ({ plan: PLAN, tab, state: (inCourse() ? kept : state).join(''), course: snapTrack('course'), speed_: snapTrack('speed'), learned: [...learned], times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
+function save() { try { localStorage.setItem(KEY, JSON.stringify(snap())); } catch { /* 無法保存時照常使用 */ } }
+function boot(d) {
+  if (!d?.state) try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }
+  const ok = s => typeof s === 'string' && /^[URFDLB.]{54}$/.test(s);
+  const h = d?.hold, known = h && FACES.includes(h.top) && FACES.includes(h.front) && h.front !== h.top && h.front !== OPP(h.top);
+  if (known) hold = { top: h.top, front: h.front };
+  for (const k of ['on', 'off']) if (d?.angle?.[k]?.length === 2 && d.angle[k].every(Number.isFinite)) angle[k] = d.angle[k];
+  if (d && ok(d.state)) {
+    readTrack('course', d.course); readTrack('speed', d.speed_); readExtra(d); ({ tab = 'learn', sample = false } = d); speed = [900, 500, 220].includes(d.speed) ? d.speed : 500; $('seq').value = d.seq || ''; $('seqname').value = typeof d.seqname === 'string' ? d.seqname : ''; if (Number.isFinite(d.box)) setBox(d.box);
+    state = [...d.state];
+    if (tab === 'learn') { const same = d.plan === PLAN && ok(d.start), s = same ? [...d.start] : state; if (Cube.check(s).ok) teach(s, same ? d.pos : 0); else { tab = 'fill'; } }
+    if (!known) rehold(); // 舊版存檔是綠色朝前，換成現在的拿法
+  } else { state = Cube.apply(solved(), Cube.scramble()); tab = 'course'; } // 第一次來從課程開始
+  $('speed').value = speed; setMirrors(d?.mirrors !== false); preview();
+  if (inCourse()) { kept = state; enter(tab); resumeCourse(); }
+  draw(); if (inCourse()) save();
+}
+const hot = window.claude?.hot;
+hot?.snapshot?.(snap);
+if (hot?.ready) hot.ready(boot); else boot(hot?.data);
+connect();
+}

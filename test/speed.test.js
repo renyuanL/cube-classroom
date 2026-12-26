@@ -1,0 +1,48 @@
+// 執行：node test/speed.test.js
+const assert = require('assert'), C = require('../cube.js'), K = require('../course.js'), A = require('../algs.js'), S = require('../speed.js');
+const U = [[], ['U'], ['U2'], ["U'"]], inv = a => C.expand(`(${a})^(-1)`), std = s => C.orient(s, 'U', 'F');
+const f2l = s => K.reached(3, s), bad = [];
+const chk = (ok, msg) => { if (!ok) bad.push(msg); };
+assert.deepEqual([A.F2L.length, A.OLL.length, A.PLL.length], [41, 57, 21]);
+// 情形的特徵：轉 U 四個方向取最小的字串，用來確認每一種都不同；size 是轉 U 後有幾種樣子
+const sig = (s, view) => { const all = U.map(u => view(std(C.apply(std(s), u)))); return { key: [...all].sort()[0], size: new Set(all).size }; };
+const recolor = s => [0, 1, 2, 3].map(k => [1, 2, 4, 5].flatMap(f => s.slice(f * 9, f * 9 + 3)).map(c => 'FRBL'.includes(c) ? 'FRBL'['FRBL'.indexOf(c) + k & 3] : c).join(''));
+const views = {
+  OLL: s => s.map(c => c === 'U' ? 1 : 0).join(''),
+  // 四個側面的顏色一起輪換，仍然是同一種
+  PLL: s => recolor(s).sort()[0],
+  F2L: s => { const p = n => [...C.CORNERS, ...C.EDGES].flatMap(q => C.pieceAt(s, q) === n ? C.cells(q).map(i => i + s[i]) : []).join(); return p(C.sort('DFR')) + '|' + p(C.sort('FR')); },
+};
+for (const set of ['F2L', 'OLL', 'PLL']) {
+  const seen = new Map(); let weight = 0;
+  for (const c of A[set]) {
+    const s = std(C.apply(C.SOLVED, inv(c.alg)));
+    if (set !== 'F2L') chk(f2l(s), `${c.id} 動到前兩層`); else { chk(!f2l(s), c.id); chk([28, 30, 32, 34].every(i => s[i] === 'D') && ['DLF', 'DBL', 'DRB', 'FL', 'BL', 'BR'].every(p => C.cells(p).every(i => s[i] === C.SOLVED[i])), `${c.id} 動到別的位置`); }
+    if (set === 'PLL') chk(K.reached(5, s), `${c.id} 頂面不是全黃`);
+    const { key, size } = sig(s, views[set]); chk(!seen.has(key), `${c.id} 和 ${seen.get(key)} 相同`); seen.set(key, c.id); weight += set === 'PLL' ? new Set(U.flatMap(u => recolor(std(C.apply(s, u))))).size : size;
+    for (const alt of c.alts) { const e = C.apply(s, C.expand(alt)); chk(set === 'OLL' ? K.reached(5, e) : S.GOALS.pll(e), `${c.id} 的其他寫法不成立：${alt}`); }
+  }
+  console.log(set, seen.size, '種，轉 U 展開', weight);
+  if (set === 'PLL') chk(weight === 284, `PLL 涵蓋 ${weight}`); // 4!×4!÷2 = 288，扣掉只差轉 U 的 4 種
+  if (set === 'OLL') chk(weight === 215, 'OLL 應涵蓋全部 216 種（扣掉已完成）'); if (set === 'F2L') chk(weight === 149, `F2L 涵蓋 ${weight}`);
+}
+assert.deepEqual(bad, []);
+// 每個關卡的示範與練習題
+let n = 0, slow = 0;
+for (const front of 'BR') for (const lv of S.LEVELS) for (const c of lv.cases || []) for (const shuffle of [false, true, true]) {
+  const t = Date.now(), ex = S.make(lv, c, front, shuffle); slow = Math.max(slow, Date.now() - t); n++;
+  assert(C.check(ex.state).ok); assert.equal(ex.state[22], front); assert(!S.finished(lv.set, ex.state), c.id);
+  assert.equal(ex.steps.length, 1); assert(S.finished(lv.set, C.apply(ex.state, ex.steps[0].parts.flatMap(p => p.moves))), c.id);
+  if (!shuffle && lv.set !== 'corner') assert(!/擺好|空位/.test(ex.steps[0].parts[0].label), `${c.id} 的示範不該先轉 U`);
+  if (lv.set !== 'corner') assert.equal(S.hint(lv, ex.state)[0].id, c.id, `${lv.name} 把 ${c.id} 認成別的`);
+}
+// 從任何打亂的方塊一路看提示都能做完
+for (const lv of S.LEVELS.filter(l => l.set)) for (let i = 0; i < 12; i++) {
+  let s = C.apply(C.SOLVED, C.scramble()), k = 0; while (!S.finished(lv.set, s)) { assert(k++ < 60, lv.name); s = C.apply(s, S.hint(lv, s)[0].parts.flatMap(p => p.moves)); }
+}
+// 成績
+const r = (...v) => v.map(t => ({ t: t * 1000, pen: '' }));
+assert.equal(S.average(r(1, 2, 3, 4), 5), null); assert.equal(S.average(r(9, 1, 2, 3, 4, 5), 5), 3000);
+{ const l = r(10, 11, 12, 13, 14); l[0].pen = 'DNF'; assert.equal(S.average(l, 5), 13000 - 0 * 1); l[1].pen = 'DNF'; assert.equal(S.average(l, 5), Infinity); }
+assert.equal(S.show(61239), '1:01.23'); assert.equal(S.show(9999), '9.99'); assert.equal(S.show(125000), '2:05.00'); assert.equal(S.show(Infinity), 'DNF');
+console.log(`${n} 題全部正確，最慢 ${slow} 毫秒`);

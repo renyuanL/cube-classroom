@@ -1,0 +1,10 @@
+{
+  "name": "cube-classroom",
+  "version": "1.0.0",
+  "private": true,
+  "description": "魔術方塊解法教學系統（網頁版）",
+  "contributors": ["呂可名", "呂仁園"],
+  "scripts": {
+    "test": "node test/notation.test.js && node test/fill.test.js && node test/record.test.js && node test/course.test.js && node test/speed.test.js && node test/solver.test.js 2000"
+  }
+}
