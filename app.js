@@ -478,13 +478,35 @@ $('prev').onclick = async () => { if (playing || animating || !pos) return; awai
 $('play').onclick = async () => {
   if (playing) { playing = false; return; }
   if (animating || pos >= lesson.flat.length) return;
-  const mine = lesson, end = lesson.bounds[currentStep() + 1] ?? lesson.flat.length; playing = true; drawPlayer();
-  while (playing && lesson === mine && pos < end) {
+  const mine = lesson, id = ++ticket, end = lesson.bounds[currentStep() + 1] ?? lesson.flat.length; playing = true; drawPlayer();
+  while (playing && id === ticket && lesson === mine && pos < end) {
     await forward(); if (pos < end) drawPlayer(); save();
     if (playing && pos < end) await new Promise(r => setTimeout(r, speed * .35));
   }
+  if (id !== ticket) return;
   playing = false; if (showing()) drawPlayer();
 };
+// 一鍵到底：從現在的位置播到完成，每次跳 leap 步；已經完成就從頭播。leap 是 0 就直接完成
+let leap = 10, ticket = 0; // ticket：每次開始播放換一個號碼，舊的播放看到號碼不同就停
+// 播放中按別的按鈕：先停止播放，等這一步轉完再做。回傳 true 表示已經排好了
+function afterTurn(act) {
+  if (!playing) return animating;
+  playing = false; ticket++; if (!animating) return false;
+  const wait = () => animating ? setTimeout(wait, 20) : setTimeout(act, 0); wait(); return true;
+}
+$('allgo').onclick = async () => {
+  if (playing) { playing = false; return; }
+  if (animating || !lesson.flat.length) return;
+  const mine = lesson, id = ++ticket, end = lesson.flat.length; playing = true;
+  if (pos >= end) { goTo(0); drawLearn(); await new Promise(r => setTimeout(r, 500)); } else drawLearn();
+  while (playing && id === ticket && lesson === mine && pos < end) {
+    if (leap === 1) await forward(); else goTo(leap ? pos + leap : end);
+    if (pos < end) { drawLearn(); save(); await new Promise(r => setTimeout(r, leap === 1 ? speed * .2 : 450)); }
+  }
+  if (id !== ticket || lesson !== mine) return;
+  playing = false; if (tab === 'learn') drawLearn(); save();
+};
+$('leap').onchange = e => { leap = +e.target.value; save(); };
 $('speed').onchange = e => { speed = +e.target.value; save(); };
 const drawSay = (m, now) => { const el = $('say'); if (el) el.textContent = `${now ? '正在做' : '下一步'} ${m}：${say(m)}`; };
 // 一個小步驟的公式按鈕；from 是第一個轉法的編號，at 是做到哪裡
@@ -505,9 +527,13 @@ function lengthOf(m) {
 }
 // 換解法時從方塊現在的樣子接著教；已經做完就回到這次的起點
 $('method').onclick = e => {
-  const m = e.target.closest('button')?.dataset.method; if (!m || m === method || animating || playing) return;
-  method = m; if (pos >= lesson.flat.length) goTo(0); teach(state); drawLearn(); save(); $('method').querySelector('[aria-checked=true]').focus();
+  const m = e.target.closest('button')?.dataset.method; if (!m || m === method) return;
+  if (afterTurn(() => pickMethod(m))) return;
+  pickMethod(m);
 };
+function pickMethod(m) {
+  method = m; if (pos >= lesson.flat.length) goTo(0); teach(state); drawLearn(); save(); $('method').querySelector('[aria-checked=true]').focus();
+}
 /* ── 生成公式：把還原的步驟倒過來做 ── */
 const born = new Map(); // 狀態 → {moves, proven}
 function known(key) {
@@ -525,7 +551,7 @@ async function generate(s, limit, live = () => true) { // live 回傳 false 就�
 }
 let genFor = null; // 視窗裡正在看的方塊
 async function openGen() {
-  if (animating) return; if (playing) { playing = false; drawPlayer(); }
+  if (playing && afterTurn(openGen) || animating) return; if (showing()) drawPlayer();
   const s = held(state), mine = genFor = { s }, ok = !s.includes('.') && Cube.check(s).ok, still = () => genFor === mine && $('genbox').open;
   $('genface').textContent = Records.reorder(Records.facelets(s)).join(''); $('genurf').textContent = Records.facelets(s); $('genmsg').textContent = ''; $('genmoves').hidden = true; $('gendemo').disabled = $('genbox').querySelector('[data-copy=genmoves]').disabled = true;
   $('gennote').textContent = Cube.isSolved(s) ? '這是完成的方塊，不用轉。' : s.includes('.') ? '有灰色格的方塊沒有生成公式，要先填滿。' : !ok ? '這個方塊的顏色填得不對，轉不出來。' : '正在找…';
@@ -645,6 +671,7 @@ function drawLearn() {
     drawSay(flat[pos].move);
   }
   $('hold').textContent = pairView() ? '1 是角塊，2 是邊塊，小號碼是位置' : st?.focus.length ? '有圓點的是現在要找的塊' : holdText();
+  $('allgo').textContent = playing ? '暫停' : flat.length && over ? '從頭一鍵到底' : '一鍵到底'; $('allgo').disabled = !flat.length;
   drawBar(); paint();
 }
 $('stages').onclick = e => { const j = e.target.dataset.s; if (j >= 0) jump(lesson.bounds[j]); };
@@ -1008,7 +1035,7 @@ function drawLibrary() {
     <div class="row">${r.total ? `<button data-do="learn">${r.pos && r.pos < r.total ? '接續解法' : '看解法'}</button>` : ''}<button data-do="fill">載入方塊</button>${downloads || !window.claude?.use ? '<button data-do="file">存成檔案</button>' : ''}<button data-do="del" class="${sureId === r.id ? 'sure' : ''}">${sureId === r.id ? '確定刪除？' : '刪除'}</button></div></li>`).join('') || '<li><p>還沒有存檔。</p></li>';
 }
 function openLibrary(saving) {
-  if (animating) return; if (playing) { playing = false; drawLearn(); }
+  if (playing && afterTurn(() => openLibrary(saving)) || animating) return; if (showing()) drawPlayer();
   sureId = null; const now = current(), same = now && allSaves().find(r => r.id === Records.id(now.state, now.marks));
   $('savename').value = same ? same.name : now ? `方塊 ${when(Date.now())}` : '';
   libMsg(now ? '' : '目前的方塊已經完成，或顏色填得不對，所以不能存。'); drawLibrary(); $('library').showModal();
@@ -1082,7 +1109,7 @@ async function connect() {
 
 /* ── 分頁、鍵盤、保存 ── */
 function show(t) {
-  if (animating) return;
+  if (afterTurn(() => show(t))) return;
   playing = false;
   if (inCourse() && t !== tab) { stash(); state = kept; tab = ''; } // 課程用自己的方塊，離開時換回原本那顆
   if (tab !== t) { // 離開時轉回原來的拿法
@@ -1111,7 +1138,7 @@ addEventListener('keydown', e => {
 });
 const KEY = 'cube-trainer-1';
 const PLAN = 5; // 教學步驟改版時加 1：舊進度的步數對不上，就從當時的方塊狀態重新安排
-const snap = () => ({ plan: PLAN, tab, state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, layers, found: found && { ...found, job: undefined }, course: snapTrack('course'), speed_: snapTrack('speed'), speedv: 2, learned: [...learned], times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
+const snap = () => ({ plan: PLAN, tab, state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, leap, layers, found: found && { ...found, job: undefined }, course: snapTrack('course'), speed_: snapTrack('speed'), speedv: 2, learned: [...learned], times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
 function save() { try { localStorage.setItem(KEY, JSON.stringify(snap())); } catch { /* 無法保存時照常使用 */ } }
 function boot(d) {
   if (!d?.state) try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }
@@ -1124,6 +1151,7 @@ function boot(d) {
     state = [...d.state]; marks = Records.cleanMarks(d.marks); if (Number.isInteger(d.nextNo) && d.nextNo >= 0 && d.nextNo <= 999) nextNo = d.nextNo;
     if (tab === 'free') base = ok(d.base?.s) ? { s: [...d.base.s], m: Records.cleanMarks(d.base.m), n: 1 } : shot();
     if (Records.METHODS.includes(d.method)) method = d.method;
+    if ([0, 1, 5, 10].includes(d.leap)) leap = d.leap; $('leap').value = leap;
     if (typeof d.layers === 'string') layers = tidy(d.layers); readFound(d.found);
     if (tab === 'learn') { const same = d.plan === PLAN && ok(d.start), s = same ? [...d.start] : state; if (Cube.check(s).ok) teach(s, same ? d.pos : 0); else { tab = 'fill'; } }
     if (!known) rehold(); // 舊版存檔是綠色朝前，換成現在的拿法

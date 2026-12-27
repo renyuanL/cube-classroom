@@ -28,7 +28,7 @@ const Records = (() => {
     const out = {}, count = moves => ({ steps: turnsIn(moves), rotations: moves.length - turnsIn(moves) });
     for (const m of ['basic', 'fast', 'full']) {
       const { steps } = plan([...state], m);
-      out[NAMES[m]] = { ...count(flat(steps)), stages: stages(m).map((s, i) => ({ name: s.name, moves: flat(steps.filter(x => x.stage === i)).join(' ') })).filter(s => s.moves) };
+      out[NAMES[m]] = { ...count(flat(steps)), moves: flat(steps).join(' '), stages: stages(m).map((s, i) => ({ name: s.name, moves: flat(steps.filter(x => x.stage === i)).join(' ') })).filter(s => s.moves) };
     }
     if (shortest) out[NAMES.short] = { ...count(shortest.moves), layers: shortest.layers, least: shortest.least, proven: shortest.proven, moves: shortest.moves.join(' ') };
     return out;

@@ -117,3 +117,4 @@ button[aria-pressed=true][data-know],button[aria-pressed=true][data-timer]{backg
 @media (max-width:720px){#method{flex-wrap:wrap}#method button{flex:1 1 40%}.lays>span{width:100%;font-size:14px}.lays button{flex:1}}
 
 #genbox code{display:block;background:var(--soft);border-radius:10px;padding:12px 14px;font:500 17px/1.7 Rubik,sans-serif;overflow-wrap:anywhere;user-select:all}#genbox{width:min(560px,calc(100vw - 32px))}#genbox .long{font-size:15px;line-height:1.5}
+#runall{align-items:center}
