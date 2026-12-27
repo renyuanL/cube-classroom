@@ -62,4 +62,5 @@ assert(!('solutions' in R.make({ name: '圖樣', state: part, marks })));
   const turned = C.apply(s, ['y']), g = JSON.parse(JSON.stringify(R.make({ name: 'x', state: turned, formula }))); assert.equal(g.formula_hold, '右上前=紅黃藍'); assert.deepEqual(R.read(g).formula, formula); // 存檔時換了拿法
   assert.equal(R.read({ ...g, formula_hold: '右上前=紅黃綠' }).formula, null);
 }
+{ const old = JSON.parse(JSON.stringify(good)); old.solution[0].title = '頂層邊塊翻到底面，頂底互換'; assert.equal(R.read(old).steps[0].title, '上層邊塊翻到下面，頂底互換'); } // 舊名稱換成現在的，公式名稱不動
 console.log('存檔格式測試通過');

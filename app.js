@@ -55,7 +55,7 @@ glass.forEach(place);
 // 直接看得到的三面（鏡子的對面）各罩一片透明外框，寫上那一面的名稱。名稱放在遠離視線的角落，不擋貼紙
 const PANE = 2; // 外框到中心的距離，也是外框的半邊長（單位：一小塊），和 style.css 的 .pane 一致
 const panes = glass.map(() => { const el = document.createElement('div'), name = document.createElement('span'); el.className = 'pane'; el.setAttribute('aria-hidden', 'true'); el.append(name); cubeEl.append(el); return { el, name }; });
-// F2L 的位置號碼 1 到 10，寫在外框的邊上，固定在空間裡：1 是右前方的角塊槽，2 是邊塊槽，3 到 10 是頂層一圈
+// F2L 的位置號碼 1 到 10，寫在外框的邊上，固定在空間裡：1 是右前方的角塊槽，2 是邊塊槽，3 到 10 是上層一圈
 const COORD = ['DFR', 'FR', 'URF', 'UR', 'UBR', 'UB', 'ULB', 'UL', 'UFL', 'UF'];
 const coords = COORD.map((_, i) => { const el = document.createElement('span'); el.className = 'coord'; el.hidden = true; el.textContent = i + 1; el.setAttribute('aria-hidden', 'true'); cubeEl.append(el); return el; });
 function placeCoords(eye) {
@@ -139,7 +139,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', reflect);
 const themeWatch = new MutationObserver(reflect); themeWatch.observe(document.documentElement, { attributeFilter: ['data-theme'] });
 rest();
 
-// F2L 九宮格那幾關：要放的角塊寫 1、邊塊寫 2，頂層其他塊變灰。混合辨認的題目和真的方塊一樣，看過提示才標
+// F2L 九宮格那幾關：要放的角塊寫 1、邊塊寫 2，上層其他塊變灰。混合辨認的題目和真的方塊一樣，看過提示才標
 const pairOf = s => ({ [Cube.sort('D' + s[22] + s[13])]: '1', [Cube.sort(s[22] + s[13])]: '2' });
 const digits = (s, names) => { const at = {}; for (const n of [...Cube.CORNERS, ...Cube.EDGES]) { const d = names[Cube.pieceAt(s, n)]; if (d) Cube.cells(n).forEach(i => at[i] = d); } return at; };
 function pairView() {
@@ -441,14 +441,14 @@ function drawFill() {
 
 /* ── 跟著還原 ── */
 function say(m) {
-  const tip = { x2: '整顆方塊前後翻半圈，底面變成上面', x: '整顆方塊往後翻，前面變成上面', "x'": '整顆方塊往前翻，後面變成上面', z: '整顆方塊往右倒，左面變成上面', "z'": '整顆方塊往左倒，右面變成上面', z2: '整顆方塊往右倒兩次，底面變成上面' };
+  const tip = { x2: '整顆方塊前後翻半圈，下面變成上面', x: '整顆方塊往後翻，前面變成上面', "x'": '整顆方塊往前翻，後面變成上面', z: '整顆方塊往右倒，左面變成上面', "z'": '整顆方塊往左倒，右面變成上面', z2: '整顆方塊往右倒兩次，下面變成上面' };
   if (tip[m]) return tip[m];
-  const t = Cube.times(m), half = { U: '頂層轉半圈', D: '底層轉半圈', R: '右面轉半圈', L: '左面轉半圈', F: '前面轉半圈', B: '後面轉半圈', y: '整顆方塊水平轉半圈，後面變成前面' };
-  const cw = { U: '頂層往左轉', D: '底層往右轉', R: '右面往上轉', L: '左面往下轉', F: '前面順時針轉', B: '後面轉一下，上緣往左', y: '整顆方塊往左轉，右面變成前面' };
-  const ccw = { U: '頂層往右轉', D: '底層往左轉', R: '右面往下轉', L: '左面往上轉', F: '前面逆時針轉', B: '後面轉一下，上緣往右', y: '整顆方塊往右轉，左面變成前面' };
+  const t = Cube.times(m), half = { U: '上層轉半圈', D: '下層轉半圈', R: '右面轉半圈', L: '左面轉半圈', F: '前面轉半圈', B: '後面轉半圈', y: '整顆方塊水平轉半圈，後面變成前面' };
+  const cw = { U: '上層往左轉', D: '下層往右轉', R: '右面往上轉', L: '左面往下轉', F: '前面順時針轉', B: '後面轉一下，上緣往左', y: '整顆方塊往左轉，右面變成前面' };
+  const ccw = { U: '上層往右轉', D: '下層往左轉', R: '右面往下轉', L: '左面往上轉', F: '前面逆時針轉', B: '後面轉一下，上緣往右', y: '整顆方塊往右轉，左面變成前面' };
   const WIDE = { r: '右邊兩層', l: '左邊兩層', u: '上面兩層', d: '下面兩層', f: '前面兩層', b: '後面兩層' }, SLICE = { M: ['左右之間的中層', 'L'], E: ['上下之間的中層', 'D'], S: ['前後之間的中層', 'F'] }; // 中層的方向跟著 L、D、F
   const [who, like] = WIDE[m[0]] ? [WIDE[m[0]], m[0].toUpperCase()] : SLICE[m[0]] || [];
-  if (who) return t === 2 ? `${who}一起轉半圈`.replace(/中層一起/, '中層') : `${who}${SLICE[m[0]] ? '' : '一起'}${(t === 3 ? ccw : cw)[like].replace(/^(頂層|底層|右面|左面|前面|後面)/, '')}`;
+  if (who) return t === 2 ? `${who}一起轉半圈`.replace(/中層一起/, '中層') : `${who}${SLICE[m[0]] ? '' : '一起'}${(t === 3 ? ccw : cw)[like].replace(/^(上層|下層|右面|左面|前面|後面)/, '')}`;
   return (t === 2 ? half : t === 3 ? ccw : cw)[m[0]];
 }
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`); // 存檔的文字可能來自別人的檔案
@@ -838,7 +838,7 @@ function poolDrill() {
   const d = drill, c = level().cases[d.one], many = d.pool.length > 1, told = d.ok || d.hint || !many;
   const head = `<p class="goal">${many ? `從 ${d.pool.length} 種裡隨機出題` : '單一情形練習'}</p><h2>${told && c ? c.id : '這是哪一種？'}</h2>`;
   if (d.ok) return `${head}<p id="say" role="status">完成！${d.seen ? '看了提示，' : ''}轉了 ${d.log.length} 下${d.time ? `，${Speed.show(d.time)} 秒` : ''}。</p>${c ? `<p class="alg"><code>${c.alg}</code></p>` : ''}<div class="row"><button class="main" data-pool="same">下一題</button>${c ? `<button data-know="${d.one}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button>` : ''}</div>`;
-  return `${head}<p>目標：${{ f2l: '把右前方的角塊和邊塊放好。', oll: '頂面全黃。', pll: '六面都完成。' }[level().set]}計時從第一下開始。</p>${turnHTML({})}`;
+  return `${head}<p>目標：${{ f2l: '把右前方的角塊和邊塊放好。', oll: '上面全黃。', pll: '六面都完成。' }[level().set]}計時從第一下開始。</p>${turnHTML({})}`;
 }
 
 /* ── 計時器 ── 按住空白鍵或計時區，放開開始，再按一下停止 */
@@ -887,7 +887,7 @@ function timerAct(a) {
   draw(); save();
 }
 
-// 從上面往下看的小圖：中間是頂面，四邊是側面最上面一排
+// 從上面往下看的小圖：中間是上面，四邊是側面最上面一排
 function topView(s, yellow, nums) {
   const c = i => `<i data-c="${(nums && !nums[i] && i !== 4) || (yellow && s[i] !== 'U') ? '.' : s[i]}">${nums && i < 9 && nums[i] || ''}</i>`, gap = '<i></i>';
   const row = (l, k, r) => c(l) + c(k) + c(k + 1) + c(k + 2) + c(r);
@@ -908,7 +908,7 @@ const pairThumb = i => { const s = ready(examples[i]), at = digits(s, pairOf(s))
 function gridHTML(lv) {
   const cell = (tone, diff) => { const i = lv.cases.findIndex(c => c.tone === tone && c.diff === diff), c = lv.cases[i]; return `<td><button data-demo="${i}" aria-pressed="${course.pick === i && course.mode === 'demo'}" aria-label="${c.name}，${c.first || '直接放'}">${thumb(i)}<b>${c.first || '直接放'}</b><small>${c.id}</small></button></td>`; };
   const ring = [7, 6, 5, 8, '', 4, 9, 10, 3].map(n => `<i data-c="${n ? '.' : 'U'}">${n}</i>`).join('');
-  return `<div class="ring"><span aria-hidden="true">${ring}</span><p>頂層的位置編號，也標在 3D 方塊的外框上。下方是前面，3 在空位的正上方；空位本身是位置 1（角塊）和 2（邊塊）。${lv.grid === 'left' ? '這一關從 1 往<b>順時針</b>方向數，例如 9 到 6 相差 3。' : '從 1 往<b>逆時針</b>方向數，例如 5 到 8 相差 3，10 的下一格是 3。'}</p></div>
+  return `<div class="ring"><span aria-hidden="true">${ring}</span><p>上層的位置編號，也標在 3D 方塊的外框上。下方是前面，3 在空位的正上方；空位本身是位置 1（角塊）和 2（邊塊）。${lv.grid === 'left' ? '這一關從 1 往<b>順時針</b>方向數，例如 9 到 6 相差 3。' : '從 1 往<b>逆時針</b>方向數，例如 5 到 8 相差 3，10 的下一格是 3。'}</p></div>
     <table class="nine"><thead><tr><th>相差</th>${['同色', '異色', '白色'].map(t => `<th>${t}</th>`).join('')}</tr></thead><tbody>${[1, 3, 5].map(d => `<tr><th>${d}</th>${['同色', '異色', '白色'].map(t => cell(t, d)).join('')}</tr>`).join('')}</tbody></table>`;
 }
 const thumb = i => { if (level().pair) return pairThumb(i); const v = level().view || (level().set === 'f2l' && 'iso'); return !v ? '' : v === 'iso' ? isoView(ready(examples[i])) : topView(ready(examples[i]), v === 'top'); };

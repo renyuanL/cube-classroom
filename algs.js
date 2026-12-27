@@ -12,7 +12,7 @@ const Algs = (() => {
 2 | F' U F
 3 | F' U' F
 4 | R U R'`],
-    ['兩塊在頂層，但是分開', `
+    ['兩塊在上層，但是分開', `
 5 | R U R' U2 R U' R'
 6 | F' U' F U2 F' U F
 7 | R U2 R' U2 R U' R'
@@ -23,7 +23,7 @@ const Algs = (() => {
 20 | F' U2 F U' F' U F
 21 | R U R' U R U' R'
 22 | F' U' F U' F' U F`],
-    ['兩塊在頂層，黏在一起但顏色不合', `
+    ['兩塊在上層，黏在一起但顏色不合', `
 11 | R U2 R' U F' U' F
 12 | R U' R' U R U' R' U2 R U' R'
 13 | F' U F U' F' U' F
@@ -34,14 +34,14 @@ const Algs = (() => {
 18 | F' U2 F U F' U' F
 23 | R U' R' U' R U' R' U R U' R'
 24 | F' U F U F' U F U' F' U F`],
-    ['角塊在槽內，邊塊在頂層', `
+    ['角塊在槽內，邊塊在上層', `
 25 | F' U F U R U' R'
 26 | R U' R' U' F' U F
 27 | R U' R' U R U' R'
 28 | F' U F U' F' U F
 29 | F' U' F U F' U' F
 30 | R U R' U' R U R'`],
-    ['邊塊在槽內，角塊在頂層', `
+    ['邊塊在槽內，角塊在上層', `
 31 | F' U F U' R U' R'
 32 | R U' R' U R U' R' U R U' R'
 33 | R U' R' U2 R U' R'

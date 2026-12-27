@@ -18,7 +18,7 @@ for (const set of ['F2L', 'OLL', 'PLL']) {
   for (const c of A[set]) {
     const s = std(C.apply(C.SOLVED, inv(c.alg)));
     if (set !== 'F2L') chk(f2l(s), `${c.id} 動到前兩層`); else { chk(!f2l(s), c.id); chk([28, 30, 32, 34].every(i => s[i] === 'D') && ['DLF', 'DBL', 'DRB', 'FL', 'BL', 'BR'].every(p => C.cells(p).every(i => s[i] === C.SOLVED[i])), `${c.id} 動到別的位置`); }
-    if (set === 'PLL') chk(K.reached(5, s), `${c.id} 頂面不是全黃`);
+    if (set === 'PLL') chk(K.reached(5, s), `${c.id} 上面不是全黃`);
     const { key, size } = sig(s, views[set]); chk(!seen.has(key), `${c.id} 和 ${seen.get(key)} 相同`); seen.set(key, c.id); weight += set === 'PLL' ? new Set(U.flatMap(u => recolor(std(C.apply(s, u))))).size : size;
     for (const alt of c.alts) { const e = C.apply(s, C.expand(alt)); chk(set === 'OLL' ? K.reached(5, e) : S.GOALS.pll(e), `${c.id} 的其他寫法不成立：${alt}`); }
   }

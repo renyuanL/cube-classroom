@@ -1,6 +1,6 @@
 // 層先法「教學」解法：每一步都照初學者學得會的規則走，不追求最短。
 // 為了讓初學者好轉，全程只轉 R、U、F、L 四層，不轉 B 和 D；其餘只有整顆轉動。
-// 段落順序與 cube-solver 的 lbl.yaml 相同，只把底層十字拆成「小花」和「白色十字」。
+// 段落順序與 cube-solver 的 lbl.yaml 相同，只把下層十字拆成「小花」和「白色十字」。
 const Lesson = (() => {
   const C = typeof module !== 'undefined' ? require('./cube.js') : Cube;
   const ALG = {
@@ -19,13 +19,13 @@ const Lesson = (() => {
   const named = k => `${NAME[k]} = ${ALG[k]}`;
   const STAGES = [
     { name: '小花', goal: '讓 4 個白色邊塊圍在黃色中心旁邊，白色朝上。' },
-    { name: '白色十字', goal: '把花瓣一片片翻到底層，底面出現白色十字，側面顏色也對上。' },
-    { name: '底層角塊', goal: '放好 4 個白色角塊，完成第一層。' },
+    { name: '白色十字', goal: '把花瓣一片片翻到下層，下面出現白色十字，側面顏色也對上。' },
+    { name: '下層角塊', goal: '放好 4 個白色角塊，完成第一層。' },
     { name: '中層邊塊', goal: '放好 4 個沒有黃色的邊塊，完成第二層。' },
-    { name: '黃色十字', goal: '讓頂面出現黃色十字，側面先不管。' },
-    { name: '黃色頂面', goal: '讓頂面 9 格全部變成黃色。' },
-    { name: '頂層角邊(J-Perm)', goal: '用 J-Perm 讓頂層 4 個角塊回到正確位置，邊塊也會跟著換，下一段再整理。' },
-    { name: '頂層邊塊', goal: '讓最後 4 個邊塊回到正確位置，完成！' },
+    { name: '黃色十字', goal: '讓上面出現黃色十字，側面先不管。' },
+    { name: '黃色上面', goal: '讓上面 9 格全部變成黃色。' },
+    { name: '上層角邊(J-Perm)', goal: '用 J-Perm 讓上層 4 個角塊回到正確位置，邊塊也會跟著換，下一段再整理。' },
+    { name: '上層邊塊', goal: '讓最後 4 個邊塊回到正確位置，完成！' },
   ];
   const SIDES = ['F', 'R', 'B', 'L'];
   const suffix = ['', '', '2', "'"];
@@ -76,7 +76,7 @@ const Lesson = (() => {
         let p;
         if ((p = MID_E.find(hasWhite))) {
           const c = C.pieceAt(s, p), other = C.zh(c.replace(white, ''));
-          step(0, `白${other}邊塊在中層`, '花瓣已經在中層，只差轉一下就能升到頂面。', [c], (go, st) => {
+          step(0, `白${other}邊塊在中層`, '花瓣已經在中層，只差轉一下就能升到上面。', [c], (go, st) => {
             bring(go, 'y', () => where(c) === 'FR', '把它轉到右前方');
             if (at('FR', 'F') === white) {
               bring(go, 'U', () => !petal('UR'), '讓右邊空出來'); go('升上去', 'R');
@@ -88,7 +88,7 @@ const Lesson = (() => {
           });
         } else if ((p = BOT_E.find(q => at(q, 'D') === white))) {
           const c = C.pieceAt(s, p);
-          step(0, `白${C.zh(c.replace(white, ''))}邊塊在底層`, '白色朝下，前面轉半圈就會翻到頂面、白色朝上。', [c], go => {
+          step(0, `白${C.zh(c.replace(white, ''))}邊塊在下層`, '白色朝下，前面轉半圈就會翻到上面、白色朝上。', [c], go => {
             bring(go, 'y', () => where(c) === 'DF', '把它轉到正前方');
             bring(go, 'U', () => !petal('UF'), '讓前面空出來'); go('翻上去', 'F2');
           });
@@ -108,21 +108,21 @@ const Lesson = (() => {
         const n = until('U', match), keep = s;
         s = C.apply(s, power('U', n)); const c = C.pieceAt(s, match()); s = keep;
         const color = C.zh(c.replace(white, ''));
-        step(1, `翻下白${color}花瓣`, `花瓣側面是${color}色。先對準${color}色中心，再轉半圈翻到底面。`, [c], go => {
+        step(1, `翻下白${color}花瓣`, `花瓣側面是${color}色。先對準${color}色中心，再轉半圈翻到下面。`, [c], go => {
           go(`對準${color}色中心`, power('U', n));
-          bring(go, 'y', () => where(c) === 'UF', '轉到正前方'); go('翻到底面', 'F2');
+          bring(go, 'y', () => where(c) === 'UF', '轉到正前方'); go('翻到下面', 'F2');
         });
       }
     }
 
-    // ── 底層角塊 ──
+    // ── 下層角塊 ──
     const solvedAt = p => [...p].every(f => at(p, f) === mid(f));
     const BOT_C = C.CORNERS.slice(4), TOP_C = C.CORNERS.slice(0, 4);
     while (!BOT_C.every(solvedAt)) {
       const p = TOP_C.find(q => C.pieceAt(s, q).includes(white));
       if (p) {
         const c = C.pieceAt(s, p), pair = c.replace(white, '');
-        step(2, `放進白${C.zh(pair)}角塊`, `它的家在${C.zh(pair[0])}色和${C.zh(pair[1])}色中心之間的底層。先停在家的正上方，再看白色朝哪一面。`, [c], (go, st) => {
+        step(2, `放進白${C.zh(pair)}角塊`, `它的家在${C.zh(pair[0])}色和${C.zh(pair[1])}色中心之間的下層。先停在家的正上方，再看白色朝哪一面。`, [c], (go, st) => {
           bring(go, 'y', () => C.sort(mid('F') + mid('R')) === pair, '把它的家轉到右前方');
           bring(go, 'U', () => where(c) === 'URF', '停在家的正上方');
           if (at('URF', 'R') === white) { st.see += '停好後白色朝右，做一次「頂底互換」就會放好。'; go(`頂底互換 ${ALG.corner}`, ALG.corner); }
@@ -133,7 +133,7 @@ const Lesson = (() => {
         });
       } else {
         const c = C.pieceAt(s, BOT_C.find(q => !solvedAt(q)));
-        step(2, `先取出白${C.zh(c.replace(white, ''))}角塊`, '頂層已經沒有白色角塊，但這一塊在底層放錯了。做一次「頂底互換」把它換到頂層。', [c], go => {
+        step(2, `先取出白${C.zh(c.replace(white, ''))}角塊`, '上層已經沒有白色角塊，但這一塊在下層放錯了。做一次「頂底互換」把它換到上層。', [c], go => {
           bring(go, 'y', () => where(c) === 'DFR', '把它轉到右前方'); go(`頂底互換 ${ALG.corner}`, ALG.corner);
         });
       }
@@ -153,7 +153,7 @@ const Lesson = (() => {
         });
       } else {
         const c = C.pieceAt(s, MID_E.find(q => !solvedAt(q)));
-        step(3, `先取出${C.zh(c)}邊塊`, '頂層的邊塊都有黃色，表示要找的邊塊卡在中層。做一次「右插」把它換出來。', [c], go => {
+        step(3, `先取出${C.zh(c)}邊塊`, '上層的邊塊都有黃色，表示要找的邊塊卡在中層。做一次「右插」把它換出來。', [c], go => {
           bring(go, 'y', () => where(c) === 'FR', '把它轉到右前方'); go(`右插 ${ALG.right}`, ALG.right);
         });
       }
@@ -163,27 +163,27 @@ const Lesson = (() => {
     const yUp = p => at(p, 'U') === yellow;
     while (!TOP_E.every(yUp)) {
       const n = TOP_E.filter(yUp).length, line = n === 2 && yUp('UF') === yUp('UB');
-      const [title, see] = n === 0 ? ['頂面只有一個黃點', '十字的 4 格都不是黃色。從哪一面開始都可以，直接做公式。']
-        : line ? ['頂面是一條橫線', '把黃色的線擺成左右方向，再做一次公式就會變成十字。']
-          : ['頂面是 L 形', '把 L 形擺在後面和左邊，像時鐘的 9 點，再做公式。'];
+      const [title, see] = n === 0 ? ['上面只有一個黃點', '十字的 4 格都不是黃色。從哪一面開始都可以，直接做公式。']
+        : line ? ['上面是一條橫線', '把黃色的線擺成左右方向，再做一次公式就會變成十字。']
+          : ['上面是 L 形', '把 L 形擺在後面和左邊，像時鐘的 9 點，再做公式。'];
       step(4, title, see, [], go => {
         if (n) bring(go, 'U', line ? () => yUp('UL') && yUp('UR') : () => yUp('UB') && yUp('UL'), line ? '把線擺成橫的' : '把 L 形擺到左後方');
         go(named('cross'), ALG.cross);
       });
     }
 
-    // ── 黃色頂面 ──
+    // ── 黃色上面 ──
     while (!TOP_C.every(yUp)) {
       const n = TOP_C.filter(yUp).length;
       const [title, see, ok] = n === 1
-        ? ['頂面像一條魚', '只有 1 個黃角朝上，像魚頭。把魚頭擺在左前方，再做公式。', () => yUp('UFL')]
+        ? ['上面像一條魚', '只有 1 個黃角朝上，像魚頭。把魚頭擺在左前方，再做公式。', () => yUp('UFL')]
         : n === 0
-          ? ['4 個角都還沒朝上', '轉動頂層，讓左前方角塊的黃色朝左，再做公式。', () => at('UFL', 'L') === yellow]
-          : ['有 2 個角朝上', '轉動頂層，讓左前方角塊的黃色朝前，再做公式。', () => at('UFL', 'F') === yellow];
+          ? ['4 個角都還沒朝上', '轉動上層，讓左前方角塊的黃色朝左，再做公式。', () => at('UFL', 'L') === yellow]
+          : ['有 2 個角朝上', '轉動上層，讓左前方角塊的黃色朝前，再做公式。', () => at('UFL', 'F') === yellow];
       step(5, title, see, [], go => { bring(go, 'U', ok, '擺好左前方的角塊'); go(named('sune'), ALG.sune); });
     }
 
-    // ── 頂層角塊位置 ──
+    // ── 上層角塊位置 ──
     const CORNER_ON = { F: ['UFL', 'URF'], R: ['URF', 'UBR'], B: ['UBR', 'ULB'], L: ['ULB', 'UFL'] };
     const pair = f => at(CORNER_ON[f][0], f) === at(CORNER_ON[f][1], f);
     while (!SIDES.every(pair)) {
@@ -195,17 +195,17 @@ const Lesson = (() => {
         });
     }
 
-    // ── 頂層邊塊位置 ──
+    // ── 上層邊塊位置 ──
     const bar = f => pair(f) && at('U' + f, f) === at(CORNER_ON[f][0], f);
     while (!SIDES.every(bar)) {
       const has = SIDES.some(bar);
       step(7, has ? '有一面已經完成' : '4 面都還沒完成',
-        has ? '有一面的頂層 3 格同色。把這一面擺到後面，再做公式，最多做兩次。' : '從哪一面開始都可以。先做一次公式，就會有一面完成。', [], go => {
+        has ? '有一面的上層 3 格同色。把這一面擺到後面，再做公式，最多做兩次。' : '從哪一面開始都可以。先做一次公式，就會有一面完成。', [], go => {
           if (has) bring(go, 'U', () => bar('B'), '把完成的那一面擺到後面');
           go(`${named('edges')}，開頭兩個 R 可以連著轉半圈`, ALG.edges);
         });
     }
-    step(7, '對齊頂層', '頂層已經排好，只差轉到和下面兩層對齊。', [], go => bring(go, 'U', () => at('UF', 'F') === mid('F'), '對齊'));
+    step(7, '對齊上層', '上層已經排好，只差轉到和下面兩層對齊。', [], go => bring(go, 'U', () => at('UF', 'F') === mid('F'), '對齊'));
     return { steps, end: s };
   }
   return { STAGES, ALG, NAME, solve };

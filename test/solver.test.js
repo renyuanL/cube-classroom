@@ -25,7 +25,7 @@ for (let i = 0; i < N; i++) {
   let s = start, n = 0;
   steps.forEach((st, k) => {
     for (const p of st.parts) { s = C.apply(s, p.moves); n += p.moves.length; }
-    // 例外：底層十字原本就完成時，第 0 段只有「翻面」，沒有小花
+    // 例外：下層十字原本就完成時，第 0 段只有「翻面」，沒有小花
     if (steps[k + 1]?.stage !== st.stage) assert(done[st.stage](s) || (st.stage === 0 && /黃色中心轉到上面/.test(st.title)), `第 ${st.stage} 段沒完成`);
     assert(st.see && st.title);
     for (const p of st.parts) for (const m of p.moves) assert(!'BD'.includes(m[0]), `初學者教學不該轉 ${m}`);
@@ -51,6 +51,6 @@ for (const h of HOLDS) {
   assert(/不存在/.test(r.message)); assert(r.message.includes(C.zh(r.cells.map(i => bad[i]).join(''))));
 }
 console.log(`${N} 組打亂全部還原；平均 ${(lens.reduce((a, b) => a + b) / lens.length).toFixed(0)} 步，最多 ${max} 步`);
-// 頂層兩個公式：前兩層和黃色頂面都不能動
+// 上層兩個公式：前兩層和黃色上面都不能動
 for (const alg of [L.ALG.cross, L.ALG.sune]) assert(done[3](C.apply(C.SOLVED, C.expand(alg))));
 for (const alg of [L.ALG.corners, L.ALG.edges]) { const s = C.apply(C.SOLVED, C.expand(alg)); assert(done[3](s) && done[5](s)); }
