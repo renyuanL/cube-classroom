@@ -227,7 +227,7 @@ $('stage').addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < 10) return;
-  if (!drag.moved && (tab === 'free' || canDrill()) && drag.i) {
+  if (!drag.moved && (tab === 'free' || canDrill() || canPlay()) && drag.i) {
     const s = STICKERS[drag.i]; let best = null;
     for (const f of FACES) {
       const a = NORMAL[f]; if (Cube.dot(a, s.normal)) continue;
@@ -236,7 +236,7 @@ $('stage').addEventListener('pointermove', e => {
     }
     if (best.side) {
       drag = null;
-      (tab === 'free' ? doFree : drillTurn)(best.side > 0 ? best.f : FACES[(FACES.indexOf(best.f) + 3) % 6] + "'");
+      (tab === 'free' ? doFree : canDrill() ? drillTurn : playTurn)(best.side > 0 ? best.f : FACES[(FACES.indexOf(best.f) + 3) % 6] + "'");
       return;
     }
   }
@@ -490,14 +490,14 @@ function teach(start, p = 0, steps) {
 function currentStep() { return pos < lesson.flat.length ? lesson.flat[pos].step : lesson.steps.length; }
 // 點公式按鈕：點到下一步就轉給你看，點其他的就跳到那一步之前
 function pick(p) { if (p === pos && !playing) $('next').click(); else jump(p); }
-function jump(p) { if (animating) return; playing = false; goTo(p); drawPlayer(); save(); }
+function jump(p) { if (animating) return; playing = false; if (inCourse()) playLog = []; goTo(p); drawPlayer(); save(); }
 async function forward() {
   if (animating || pos >= lesson.flat.length) return;
-  drawSay(lesson.flat[pos].move, true);
+  backToDemo(); drawSay(lesson.flat[pos].move, true);
   const m = lesson.flat[pos].move; await animate(m, speed); pos++;
 }
 $('next').onclick = async () => { if (playing || animating) return; await forward(); drawPlayer(); save(); };
-$('prev').onclick = async () => { if (playing || animating || !pos) return; await animate(Cube.invert(lesson.flat[pos - 1].move), speed); pos--; drawPlayer(); save(); };
+$('prev').onclick = async () => { if (playing || animating || !pos) return; backToDemo(); await animate(Cube.invert(lesson.flat[pos - 1].move), speed); pos--; drawPlayer(); save(); };
 $('play').onclick = async () => {
   if (playing) { playing = false; return; }
   if (animating || pos >= lesson.flat.length) return;
@@ -782,6 +782,21 @@ function courseFocus() {
   if (course.mode === 'drill') return drill.ok && drill.find ? [drill.find] : drill.hint?.step.focus || [];
   return shown;
 }
+// 看說明或看示範時，也可以拖曳貼紙自己轉。轉過的步驟記在 playLog
+const canPlay = () => inCourse() && !canDrill() && course.mode !== 'drill' && level().kind !== 'timer' && !playing && !running && !animating;
+async function playTurn(move) {
+  if (!canPlay()) return;
+  playLog.push(move); await animate(move, 220);
+  if (course.mode === 'demo') { // 自己轉到下一步的樣子，示範就跟著前進；轉回來就當作沒轉過
+    const now = state.join(''), at = p => Cube.apply(lesson.start, lesson.flat.slice(0, p).map(x => x.move)).join('');
+    if (pos < lesson.flat.length && at(pos + 1) === now) { pos++; playLog = []; drawCourse(); } else if (at(pos) === now) playLog = [];
+  }
+  drawLoose(); drawRuns(); save();
+}
+// 離開自己轉的樣子，回到示範的進度
+function backToDemo() { if (inCourse() && course.mode === 'demo' && playLog.length) { playLog = []; goTo(pos); paint(); drawLoose(); } }
+const looseHTML = () => { const n = playLog.length, demo = course.mode === 'demo'; return !n ? `<p class="goal">${demo ? '也可以' : ''}拖曳 3D 方塊上的貼紙${demo ? '，自己' : '可以'}轉動那一層。</p>` : `<p role="status">你自己轉了 ${n} 下。${demo ? '按「下一步」會先回到示範，再繼續。' : ''}</p><div class="row"><button data-do="unplay">復原一步</button><button data-do="fresh">${demo ? '回到示範' : '回到原來的樣子'}</button></div>`; };
+function drawLoose() { const el = $('loose'); if (el) el.innerHTML = looseHTML(); }
 function openLevel(n) {
   if (animating) return;
   playing = false; playLog = []; course.level = n; course.mode = 'read'; course.pick = -1; drill = null; shown = [];
@@ -926,13 +941,24 @@ function isoView(s, nums) {
     return `<polygon points="${pts.join(' ')}" fill="${keep.has(i) ? COLOR[s[i]] : i < 9 ? '#8d7f86' : '#c9bcc2'}"/>${nums?.[i] ? `<text x="${at(x + (face === 'R' ? a : 0), y + (face === 'U' ? a : 0), z + (face === 'F' ? a : 0)).replace(',', '" y="')}" dy="4" fill="${'LB'.includes(s[i]) ? '#fff' : '#15090f'}">${nums[i]}</text>` : ''}`; };
   return `<svg class="iso" viewBox="6 0 88 92" aria-hidden="true"><path d="M50 2 91 24 91 69 50 91 9 69 9 24Z" fill="#15090f"/>${[0, 9, 18].flatMap(f => [0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => cell(f + k))).join('')}</svg>`;
 }
-// 小花完成時的模樣：只畫黃色中心、4 片白色花瓣和側面的中心，其他格子不用管
-function flowerHTML() {
-  const s = clean(), white = new Set([1, 3, 5, 7]), look = s.map((c, i) => white.has(i) ? 'D' : i === 4 || i === 13 || i === 22 ? c : '.');
-  const at = (x, y, z) => `${(100 + (x - z) * 30).toFixed(1)},${(88 + (x + z) * 16 - y * 34).toFixed(1)}`;
-  const cell = i => { const { pos: [x, y, z], face } = STICKERS[i], a = .5, b = .44, pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => face === 'U' ? at(x + u * b, y + a, z + v * b) : face === 'R' ? at(x + a, y + u * b, z + v * b) : at(x + u * b, y + v * b, z + a)); return `<polygon points="${pts.join(' ')}" fill="${look[i] === '.' ? (i < 9 ? '#a5979e' : '#8d7f86') : COLOR[look[i]]}"/>`; };
-  const edge = [[-1.5, 1.5, -1.5], [1.5, 1.5, -1.5], [1.5, -1.5, -1.5], [1.5, -1.5, 1.5], [-1.5, -1.5, 1.5], [-1.5, 1.5, 1.5]].map(p => at(...p)).join(' ');
-  return `<figure class="shot"><svg viewBox="4 -16 192 208" role="img" aria-label="小花完成的樣子：上面中央是黃色，前後左右 4 格是白色"><polygon points="${edge}" fill="#15090f" stroke="#15090f" stroke-width="6" stroke-linejoin="round"/>${s.map((_, i) => i < 27 ? cell(i) : '').join('')}</svg><figcaption><b>完成時的模樣</b>中間是黃色中心，四周是 4 片白色花瓣。灰色的格子先不用管。</figcaption></figure>`;
+// 每一關完成時的模樣：只畫已經排好的格子，其他是灰色。白色在下面的關卡，和 3D 方塊一樣在底下放一面鏡子
+const SHOTS = [
+  { on: [4, 13, 22], white: [1, 3, 5, 7] },
+  { mirror: true, on: [4, 13, 16, 22, 25, 28, 30, 31, 32, 34] },
+  { mirror: true, on: [4, 13, 15, 16, 17, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35] },
+  { on: [4] }, { on: [1, 3, 4, 5, 7] }, { on: [0, 1, 2, 3, 4, 5, 6, 7, 8] }, { on: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 18, 20] }, { on: [...Array(27).keys()] },
+];
+SHOTS.forEach((v, i) => { if (i > 2) v.on.push(12, 13, 14, 15, 16, 17, 21, 22, 23, 24, 25, 26); }); // 第三段以後，下面兩層都已經完成
+function shotHTML(stage, text) {
+  const { mirror, on, white = [] } = SHOTS[stage], s = clean();
+  const at = (x, y, z) => `${(100 + (x - z) * 30).toFixed(1)},${(88 + (x + z) * 16 - y * 34).toFixed(1)}`, LOW = -4.2; // 鏡子的高度
+  const cell = ({ pos: [x, y, z], face }, i) => {
+    if (!(mirror ? 'URFD' : 'URF').includes(face)) return '';
+    const a = .5, b = .44, flat = 'UD'.includes(face), pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => flat ? at(x + u * b, face === 'U' ? y + a : LOW, z + v * b) : face === 'R' ? at(x + a, y + u * b, z + v * b) : at(x + u * b, y + v * b, z + a));
+    return `<polygon points="${pts.join(' ')}" fill="${white.includes(i) ? COLOR.D : on.includes(i) ? COLOR[s[i]] : flat ? '#a5979e' : '#8d7f86'}"/>`;
+  };
+  const back = pts => `<polygon points="${pts.map(p => at(...p)).join(' ')}" fill="#15090f" stroke="#15090f" stroke-width="6" stroke-linejoin="round"/>`;
+  return `<figure class="shot"><svg viewBox="4 -16 192 ${mirror ? 298 : 208}" role="img" aria-label="完成時的模樣：${text}">${back([[-1.5, 1.5, -1.5], [1.5, 1.5, -1.5], [1.5, -1.5, -1.5], [1.5, -1.5, 1.5], [-1.5, -1.5, 1.5], [-1.5, 1.5, 1.5]])}${mirror ? back([[-1.5, LOW, -1.5], [1.5, LOW, -1.5], [1.5, LOW, 1.5], [-1.5, LOW, 1.5]]) : ''}${STICKERS.map(cell).join('')}</svg><figcaption><b>完成時的模樣</b>${text}${mirror ? '底下是鏡子照出來的下面。' : ''}</figcaption></figure>`;
 }
 const pairThumb = i => { const s = ready(examples[i]), at = digits(s, pairOf(s)); return level().cases[i].diff ? topView(s, false, at) : isoView(s, at); };
 // 九宮格：直排看 1 朝上的顏色，橫排看相差幾格，格子裡是第一組
@@ -951,13 +977,14 @@ function drawCourse() {
   { const box = $('levels'), cur = box.querySelector('[aria-current]').parentNode; box.scrollLeft = cur.offsetLeft - box.offsetLeft - 16; }
   const cases = (lv.kind === 'lib' ? [] : lv.cases || []).map((c, i) => lv.grid && c.diff ? '' : `<li><button data-demo="${i}" aria-pressed="${course.pick === i && course.mode === 'demo'}">${thumb(i)}<span><b>${c.name}</b>${c.see}${c.alg ? `<code>${c.alg}</code>` : ''}</span></button></li>`).join('');
   // 練習時收起說明，讓題目和按鈕靠近方塊
-  $('level').innerHTML = course.mode === 'drill' ? `<div class="row back"><p class="goal">第 ${n + 1} 關：${lv.name}</p><button data-l="${n}">回到說明</button></div>` : `<p class="goal">第 ${n + 1} 關，共 ${LEVELS.length} 關</p><h2>${lv.name}</h2><p class="see">${lv.goal}</p>${lv.picture ? flowerHTML() : ''}${lv.text.map(t => `<p>${t}</p>`).join('')}` +
+  $('level').innerHTML = course.mode === 'drill' ? `<div class="row back"><p class="goal">第 ${n + 1} 關：${lv.name}</p><button data-l="${n}">回到說明</button></div>` : `<p class="goal">第 ${n + 1} 關，共 ${LEVELS.length} 關</p><h2>${lv.name}</h2><p class="see">${lv.goal}</p>${lv.picture ? shotHTML(lv.stage, lv.picture) : ''}${lv.text.map(t => `<p>${t}</p>`).join('')}` +
     (key ? `<p class="alg"><b>${Lesson.NAME[key]}</b><code>${Lesson.ALG[key]}</code></p>` : '') +
     (lv.parts ? `<ul class="cases">${lv.parts.map(([a, b], i) => `<li><button data-part="${i}" aria-pressed="${course.mode === 'read' && course.pick === i}"><span><b>${a}</b>${b}</span></button></li>`).join('')}</ul>` : '') +
     (lv.moves ? `<div class="chips">${lv.moves.map(m => `<button data-try="${m}" aria-label="${m}，${say(m)}">${m}</button>`).join('')}</div><p id="trysay" class="goal" role="status">按一下，看 3D 方塊怎麼轉。</p>` : '') +
     (lv.grid ? gridHTML(lv) + `<p class="goal">按任何一格看示範。小圖是從上面往下看，已經擺好位置。</p>` : '') +
     (cases ? `<h3>${lv.grid ? '角塊在槽裡' : '看示範'}</h3>${lv.view ? '<p class="goal">小圖是從上面往下看，已經擺成可以做公式的樣子，下方是前面。</p>' : lv.set === 'f2l' ? `<p class="goal">小圖${lv.pair && lv.cases.some(c => c.diff && !lv.grid) ? '有的從右前方看，有的從上面往下看，都' : '是從右前方看，'}已經擺成可以做公式的樣子。</p>` : ''}<ul class="cases">${cases}</ul>` : '');
   $('drill').innerHTML = lv.kind === 'timer' ? timerHTML() : course.mode === 'demo' ? demoHTML() : course.mode === 'drill' ? drillHTML() : lv.kind === 'lib' ? poolHTML() : `<div class="row"><button class="main" data-round="0">${lv.kind === 'final' ? '開始挑戰' : '開始練習'}</button></div>`;
+  if (lv.kind !== 'timer' && course.mode !== 'drill') { $('drill').insertAdjacentHTML('afterbegin', '<div id="loose"></div>'); drawLoose(); }
   placeBox(); drawRuns();
   $('cards').innerHTML = lv.kind === 'lib' && course.mode !== 'drill' ? cardsHTML() : ''; $('sheet').hidden = !!lv.speed;
   if (course.mode === 'demo') { drawBar(); if (pos < lesson.flat.length) drawSay(lesson.flat[pos].move); }
@@ -1003,9 +1030,11 @@ $('p-course').onclick = async e => {
   else if (know) { const id = level().cases[know].id; if (!learned.delete(id)) learned.add(id); const all = level().cases.every(c => learned.has(c.id)), k = course.done.indexOf(course.level); if (all && k < 0) course.done.push(course.level); if (!all && k >= 0) course.done.splice(k, 1); drawCourse(); save(); }
   else if (turn) drillTurn(turn);
   else if (part) { if (course.mode !== 'read') { course.mode = 'read'; drill = null; playLog = []; } course.pick = +part; shown = KIND[LEAD[level().parts[part][0]]](); draw(); }
-  else if (to) { if (course.mode !== 'read') { course.mode = 'read'; drill = null; playLog = []; state = clean(); draw(); } $('trysay').textContent = `${to}：${say(to)}`; playLog.push(to); await animate(to, 500); drawRuns(); }
+  else if (to) { if (course.mode !== 'read') { course.mode = 'read'; drill = null; playLog = []; state = clean(); draw(); } $('trysay').textContent = `${to}：${say(to)}`; playLog.push(to); await animate(to, 500); drawRuns(); drawLoose(); }
   else if (p && course.mode === 'demo') pick(+p);
   else if (p && drill?.hint) { const { start, moves } = drill.hint, h = Course.along(start, moves, state); if (+p === h.at) drillTurn(h.half || moves[h.at]); }
+  else if (act === 'unplay') { if (!playLog.length || playing) return; await animate(Cube.invert(playLog.pop()), 220); drawLoose(); drawRuns(); save(); }
+  else if (act === 'fresh') { if (playing) return; if (course.mode === 'demo') backToDemo(); else { spin(playLog.splice(0).reverse().map(Cube.invert)); paint(); drawLoose(); } drawRuns(); save(); }
   else if (act === 'hint') { hintNow(); drawCourse(); save(); }
   else if (act === 'open') { drill.hint.open = true; drawCourse(); }
   else if (act === 'undo') { const d = drill; if (!d.log.length) return; d.note = ''; await animate(Cube.invert(d.log.pop()), 220); drawCourse(); save(); }
