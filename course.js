@@ -29,7 +29,7 @@ const Course = (() => {
       text: ['每個字母代表一層：R 是右面，L 是左面，U 是上層，F 是前面。這門課只會轉這四層。', "只有字母，表示面對那一面順時針轉 90 度；加一撇（像 R'）是逆時針；加 2（像 F2）是轉半圈。y 是整顆方塊一起水平轉，不改變打亂的狀態。"],
       moves: ['R', "R'", 'L', "L'", 'U', "U'", 'F', "F'", 'F2', 'y', "y'"],
       rounds: [{ name: '轉三下', path: "R U F'" }, { name: '加上左面和半圈', path: "L' U2 L F2" }, { name: '最常用的四步', path: A.corner }] },
-    { name: '小花', stage: 0, goal: L.STAGES[0].goal,
+    { name: '小花', stage: 0, picture: true, goal: L.STAGES[0].goal,
       text: ['先不管側面顏色，只要讓 4 個白色邊塊圍著黃色中心，看起來像一朵花。這一關沒有公式，可以自己試著轉。', '升上去之前，先看上方是不是已經有花瓣。有的話先轉 U，把空位轉過來，才不會把它擠掉。'],
       cases: [{ name: '在中層', see: '轉 R 或 F\'，一下就升到上面。', test: one(/中層/) }, { name: '在下層，白色朝下', see: '轉到正前方，F2 翻上去。', test: one(/在下層/) }, { name: '方向相反，白色朝側面', see: '先轉 F 讓它到中層，再用 R 升上去。', test: one(/方向相反/) }],
       rounds: [{ name: '只差一片花瓣', test: st => st.length === 1 }, { name: '從打亂的方塊做出小花', test: st => st.length > 2 }] },
