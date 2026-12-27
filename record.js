@@ -18,17 +18,20 @@ const Records = (() => {
   const plan = (state, method) => method === 'basic' ? L.solve(state) : S().solve(state, method === 'full'), stages = method => method === 'short' ? [{ name: '步數最少', goal: '照著轉就會還原' }] : method === 'basic' ? L.STAGES : S().PLANS[method];
   const total = steps => steps.reduce((n, s) => n + s.parts.reduce((k, p) => k + p.moves.length, 0), 0);
 
-  // 標準格式：字母代表面，中心依序是 U R F D L B。這裡的 state 則是用字母代表顏色
+  // 程式內部的面順序是 U R F D L B。存檔和畫面改用 R U F L D B：前三個字母是右手座標 x、y、z 的正方向
+  // 兩種順序只差 U 和 R 對調、D 和 L 對調，所以同一個函式可以換過去，也可以換回來
+  const ORDER = 'RUFLDB', reorder = a => [...ORDER].flatMap(f => { const k = 'URFDLB'.indexOf(f) * 9; return [...a].slice(k, k + 9); });
+  // facelets：字母代表面。state 則是用字母代表顏色
   const facelets = state => { const s = [...state], at = Object.fromEntries([...'URFDLB'].map((f, k) => [s[k * 9 + 4], f])); return s.map(c => at[c] || '.').join(''); };
   // 生成公式：從同樣拿法的完成方塊開始，照著轉就會變成這個狀態
   const done = state => C.orient(C.SOLVED, state[4], state[22]);
   const generates = (state, moves) => C.apply(done(state), moves).join('') === [...state].join('');
-  const ZH = { U: '黃', R: '橘', F: '綠', D: '白', L: '紅', B: '藍' }, holdOf = s => `${ZH[s[4]]}上、${ZH[s[13]]}右、${ZH[s[22]]}前`;
+  const ZH = { U: '黃', R: '橘', F: '綠', D: '白', L: '紅', B: '藍' }, holdOf = s => `右上前=${ZH[s[13]]}${ZH[s[4]]}${ZH[s[22]]}`;
 
   function make({ name, state, marks, steps, short, generate, method = 'basic', pos = 0, savedAt = Date.now() }) {
     const list = steps || ([...state].includes('.') ? [] : plan([...state], method).steps);
     return {
-      kind: KIND, version: 1, name, savedAt, state: [...state].join(''), facelets: facelets(state), ...(generate?.length ? { generate: { hold: holdOf(state), moves: generate.join(' ') } } : {}), ...(marks?.some(Boolean) ? { marks: [...marks] } : {}), pos, total: total(list), ...(method === 'basic' ? {} : { method }), ...(method === 'short' ? { short: { layers: short.layers, least: short.least, proven: short.proven } } : {}),
+      kind: KIND, version: 2, name, savedAt, order: ORDER, state: reorder(state).join(''), facelets: reorder(facelets(state)).join(''), facelets_URFDLB: facelets(state), ...(generate?.length ? { generate: { hold: holdOf(state), moves: generate.join(' ') } } : {}), ...(marks?.some(Boolean) ? { marks: reorder(marks) } : {}), pos, total: total(list), ...(method === 'basic' ? {} : { method }), ...(method === 'short' ? { short: { layers: short.layers, least: short.least, proven: short.proven } } : {}),
       solution: list.map(s => ({ stage: s.stage, title: s.title, see: s.see, focus: s.focus, parts: s.parts.map(p => ({ label: p.label, moves: p.moves.join(' '), ...(p.to ? { to: p.to } : {}) })) })),
     };
   }
@@ -36,8 +39,9 @@ const Records = (() => {
   // 讀回存檔並驗證。狀態不合法就丟出錯誤；解法不能真的還原時重新計算。
   function read(r) {
     if (r?.kind !== KIND || typeof r.state !== 'string' || !/^[URFDLB.]{54}$/.test(r.state)) throw new Error('這不是魔術方塊教室的存檔。');
-    const state = [...r.state];
-    const marks = cleanMarks(r.marks), blank = state.includes('.');
+    // 舊存檔沒有 order，順序是 U R F D L B
+    const turn = r.order === ORDER ? reorder : a => [...a], state = turn(r.state);
+    const marks = turn(cleanMarks(r.marks)), blank = state.includes('.');
     let ok = false; try { C.turnsTo(state, 'U', 'F'); ok = blank || C.check(state).ok; } catch { /* 中心顏色不對 */ }
     if (!ok) throw new Error('存檔裡的方塊狀態不能還原，檔案可能被改過。');
     let method = METHODS.includes(r.method) ? r.method : 'basic', short = null;
@@ -62,9 +66,9 @@ const Records = (() => {
     const n = total(steps);
     return {
       id: id(state, marks), marks, name: String(r.name || '未命名').slice(0, 40), savedAt: Number.isFinite(r.savedAt) ? r.savedAt : 0,
-      state: r.state, steps, method, short, generate, total: n, pos: kept && Number.isInteger(r.pos) ? Math.max(0, Math.min(r.pos, n)) : 0,
+      state: state.join(''), steps, method, short, generate, total: n, pos: kept && Number.isInteger(r.pos) ? Math.max(0, Math.min(r.pos, n)) : 0,
     };
   }
-  return { facelets, generates, done, holdOf, id, make, read, cleanMarks, plan, stages, METHODS };
+  return { reorder, facelets, generates, done, holdOf, id, make, read, cleanMarks, plan, stages, METHODS };
 })();
 if (typeof module !== 'undefined') module.exports = Records;

@@ -18,7 +18,7 @@ const HOLD = { top: 'U', front: 'B' }; // 預設拿法：黃上、藍前（右�
 let hold = { ...HOLD }, angle = {}; // angle：使用者記住的觀看角度，有鏡子、沒鏡子各一組
 const home = () => angle[mirrors ? 'on' : 'off'] || (mirrors ? [-33, -45] : [-28, -34]);
 const held = s => Cube.orient(s, hold.top, hold.front), solved = () => held(Cube.SOLVED);
-const holdText = () => { const s = solved(); return `${ZH[s[4]]}上、${ZH[s[13]]}右、${ZH[s[22]]}前`; };
+const holdText = (s = solved()) => Records.holdOf(s);
 let [rx, ry] = home();
 const cubeEl = $('cube'), cubies = [], stickerEl = [];
 const FACE_CSS = { U: 'rotateX(90deg)', D: 'rotateX(-90deg)', F: '', B: 'rotateY(180deg)', R: 'rotateY(90deg)', L: 'rotateY(-90deg)' };
@@ -357,7 +357,7 @@ $('grip').onpointerdown = e => { const y = e.clientY, h = $('seq').offsetHeight;
 $('grip').onpointerup = $('grip').onpointercancel = () => { $('grip').onpointermove = null; save(); };
 $('grip').onkeydown = e => { const d = { ArrowDown: 24, ArrowUp: -24 }[e.key]; if (d) { e.preventDefault(); setBox($('seq').offsetHeight + d); save(); } };
 $('seq').onpointerup = () => save();
-const drawFree = () => { $('hold').textContent = `${ZH[state[4]]}上、${ZH[state[13]]}右、${ZH[state[22]]}前`; drawRuns(); $('undo').disabled = !freeLog.length; $('tobase').disabled = !base || (base.s.join('') + base.m.join('|') === freeId());
+const drawFree = () => { $('hold').textContent = holdText(state); drawRuns(); $('undo').disabled = !freeLog.length; $('tobase').disabled = !base || (base.s.join('') + base.m.join('|') === freeId());
   const ready = Cube.check(state).ok; document.querySelector('#p-free .main').disabled = !ready || Cube.isSolved(state);
   $('freenote').textContent = ready ? '' : state.includes('.') ? '有灰色格的方塊可以自由轉動，要填滿才能教你還原。' : '這個方塊的顏色填得不對，可以自由轉動，但不能還原。'; };
 
@@ -434,7 +434,7 @@ function drawFill() {
   $('pal-none').setAttribute('aria-checked', color === '.');
   document.querySelectorAll('#net button').forEach(b => { const i = +b.dataset.n; b.dataset.c = state[i]; b.classList.toggle('err', badCells.includes(i)); const mid = i % 9 === 4; b.disabled = mid && !marking; b.textContent = marks[i] || (mid ? NAME[FACES[(i - 4) / 9]] : ''); b.style.setProperty('--k', markSize(b.textContent)); b.classList.toggle('mid', mid && !marks[i]); b.setAttribute('aria-label', `${NAME[FACES[Math.floor(i / 9)]]}面第 ${i % 9 + 1} 格，${ZH[state[i]] || '未填'}${marks[i] ? `，標記 ${marks[i]}` : ''}`); });
   drawMarks();
-  const whole = Cube.isSolved(state); $('fillhold').textContent = `${ZH[hold.top]}色中心朝上、${ZH[hold.front]}色中心朝自己`;
+  const whole = Cube.isSolved(state); $('fillhold').textContent = holdText();
   $('fillmsg').textContent = whole && !again ? '這是完成的方塊。點格子改成你手上的顏色，或先全部清空。' : r.message; $('fillmsg').className = r.ok || r.blank ? '' : 'bad';
   $('fillgo').disabled = !r.ok || whole; $('fillsave').disabled = !state.includes('.') && (!r.ok || (whole && !custom())); $('fillundo').disabled = !fillLog.length; paint();
 }
@@ -518,7 +518,7 @@ function known(key) {
 async function generate(s, limit, live = () => true) { // live 回傳 false 就停止
   const key = s.join(''); if (s.includes('.') || !Cube.check(s).ok || Cube.isSolved(s)) return null;
   if (known(key)) return known(key);
-  const job = Optimal.start(s, [...'RUFLDB'], { limit });
+  const job = Optimal.start(s, [...'RUFLDB'], { limit, size: 100000 }); // 證明最短的部分少找一點，先拿到解比較重要
   while (!job.done) { job.step(12); await new Promise(r => setTimeout(r)); if (!live(job)) return null; }
   if (!job.best) return null;
   if (born.size > 50) born.clear();
@@ -528,14 +528,14 @@ let genFor = null; // 視窗裡正在看的方塊
 async function openGen() {
   if (animating) return; if (playing) { playing = false; drawPlayer(); }
   const s = held(state), mine = genFor = { s }, ok = !s.includes('.') && Cube.check(s).ok, still = () => genFor === mine && $('genbox').open;
-  $('genface').textContent = Records.facelets(s); $('genmsg').textContent = ''; $('genmoves').hidden = true; $('gendemo').disabled = $('genbox').querySelector('[data-copy=genmoves]').disabled = true;
+  $('genface').textContent = Records.reorder(Records.facelets(s)).join(''); $('genurf').textContent = Records.facelets(s); $('genmsg').textContent = ''; $('genmoves').hidden = true; $('gendemo').disabled = $('genbox').querySelector('[data-copy=genmoves]').disabled = true;
   $('gennote').textContent = Cube.isSolved(s) ? '這是完成的方塊，不用轉。' : s.includes('.') ? '有灰色格的方塊沒有生成公式，要先填滿。' : !ok ? '這個方塊的顏色填得不對，轉不出來。' : '正在找…';
   $('genbox').showModal(); if (!ok || Cube.isSolved(s)) return;
   await new Promise(r => setTimeout(r, 30));
   const g = await generate(s, 3000, still); if (!still()) return;
   if (!g) { $('gennote').textContent = '這次沒找到，請關閉後再試一次。'; return; }
   mine.moves = g.moves; $('genmoves').textContent = g.moves.join(' '); $('genmoves').hidden = false; $('gendemo').disabled = $('genbox').querySelector('[data-copy=genmoves]').disabled = false;
-  $('gennote').textContent = `從完成的方塊開始，拿成${Records.holdOf(s)}，照著轉就會變成這顆方塊。共 ${g.moves.length} 步，${g.proven ? '已證明是最短' : '不保證是最短'}。`;
+  $('gennote').textContent = `從完成的方塊開始，拿成 ${Records.holdOf(s)}，照著轉就會變成這顆方塊。共 ${g.moves.length} 步，${g.proven ? '已證明是最短' : '不保證是最短'}。`;
 }
 document.querySelectorAll('[data-gen]').forEach(b => b.onclick = openGen);
 $('genclose').onclick = () => $('genbox').close();
@@ -779,7 +779,7 @@ function timerHTML() {
   if (!clock.scramble) newScramble(); else state = Cube.apply(clean(), Cube.expand(clock.scramble));
   const ok = times.map(Speed.value).filter(Number.isFinite), best = ok.length ? Math.min(...ok) : null, n = times.length;
   const stat = [['最快', best], ['最近 5 次平均', Speed.average(times, 5)], ['最近 12 次平均', Speed.average(times, 12)]];
-  return `<h3>打亂</h3><p class="scr"><code>${clock.scramble}</code></p><p class="goal">照上面打亂手上的方塊，${ZH.U}上、${ZH[front()]}前拿好。打亂後應該和 3D 方塊一樣。</p>
+  return `<h3>打亂</h3><p class="scr"><code>${clock.scramble}</code></p><p class="goal">照上面打亂手上的方塊，拿法是 ${holdText(clean())}。打亂後應該和 3D 方塊一樣。</p>
     <div id="clock" class="${clock.on}" role="button" tabindex="0" aria-label="計時器，按住再放開開始，再按一下停止"><b>${Speed.show(clock.on === 'idle' ? clock.ms ?? 0 : 0)}</b><span id="clocktip">${clock.tip || '按住空白鍵，或按住這裡，放開就開始'}</span></div>
     <div class="row"><button data-timer="new">換一組打亂</button>${n ? `<button data-timer="+2" aria-pressed="${times[n - 1].pen === '+2'}">上一次 +2 秒</button><button data-timer="DNF" aria-pressed="${times[n - 1].pen === 'DNF'}">上一次沒完成</button><button data-timer="del">刪除上一次</button>` : ''}</div>
     <dl class="stats">${stat.map(([a, b]) => `<div><dt>${a}</dt><dd>${Speed.show(b)}</dd></div>`).join('')}<div><dt>次數</dt><dd>${n}</dd></div></dl>
@@ -985,7 +985,7 @@ function current() {
   return { marks, method: plain, ...(opened?.state === s && opened.method === method ? { state: s, method, short: opened.short, steps: opened.steps, pos: opened.pos } : { state: s, steps: Records.plan(state, plain).steps, pos: 0 }) };
 }
 async function put(rec) {
-  const key = Records.id(rec.state, rec.marks);
+  const { state: s, marks: m0 } = Records.read(rec), key = Records.id(s, m0); // 存檔裡的順序和程式內部不同
   if (cloud) try { await cloud.doc(key).set(rec); cloudItems.set(key, rec); const m = readLocal(); if (m.delete(key)) writeLocal(m); return '已存到你的帳號'; } catch (e) {
     if (e?.code === 'quota_exceeded') throw new Error('存檔空間滿了，請先刪除不需要的存檔。');
     if (e?.code !== 'unavailable' && e?.code !== 'resource_exhausted') { cloud = null; cloudNote = 'off'; } // 這位使用者不能寫入，改存瀏覽器
@@ -1021,10 +1021,14 @@ $('libclose').onclick = () => $('library').close();
 $('saveform').onsubmit = async e => {
   e.preventDefault(); const now = current(); if (!now) return;
   const name = $('savename').value.trim() || `方塊 ${when(Date.now())}`; $('savego').disabled = true; libMsg('儲存中…');
-  const rec = Records.make({ ...now, name, generate: (await generate([...now.state], 1500))?.moves });
+  const s = [...now.state], rec = Records.make({ ...now, name, generate: s.includes('.') ? null : known(now.state)?.moves });
   try { const place = await put(rec); opened = Records.read(rec); sample = false; libMsg(`「${rec.name}」${place}${rec.total ? '，包含完整解法' : ''}。`); if (tab === 'learn') drawLearn(); save(); }
   catch (err) { libMsg(err.message, true); }
   drawLibrary();
+  // 先存好，再慢慢找生成公式補進去。這段時間內存檔被更新或刪除，就不補
+  if (rec.generate || !opened || opened.savedAt !== rec.savedAt) return;
+  const { id } = opened, g = await generate(s, 1500), same = () => merged().get(id)?.savedAt === rec.savedAt;
+  if (g && same()) try { await put(Records.make({ ...now, name, savedAt: rec.savedAt, generate: g.moves })); } catch { /* 存成檔案時會再補一次 */ }
 };
 $('saves').onclick = async e => {
   const act = e.target.dataset.do, id = e.target.closest('li')?.dataset.id; if (!act) return;
@@ -1091,7 +1095,7 @@ function draw() {
   placeBox();
   $('p-course').setAttribute('aria-labelledby', 'tab-' + (inCourse() ? tab : 'course'));
   for (const n of ['course', 'speed', 'free', 'fill', 'learn']) { if (n !== 'speed') $('p-' + n).hidden = n === 'course' ? !inCourse() : n !== tab; $('tab-' + n).setAttribute('aria-selected', n === tab); }
-  $('bar').hidden = !showing(); $('stage').classList.toggle('learn', showing()); if (tab !== 'learn') $('hold').textContent = inCourse() ? `${ZH.U}上、${ZH[clean()[13]]}右、${ZH[front()]}前` : holdText();
+  $('bar').hidden = !showing(); $('stage').classList.toggle('learn', showing()); if (tab !== 'learn') $('hold').textContent = holdText(inCourse() ? clean() : solved());
   ({ free: () => { paint(); drawFree(); }, fill: drawFill, learn: drawLearn, course: drawCourse, speed: drawCourse })[tab]();
 }
 document.querySelector('nav').onclick = e => e.target.dataset.tab && show(e.target.dataset.tab);

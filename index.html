@@ -61,7 +61,7 @@
     </div>
     <div id="p-fill" role="tabpanel" aria-labelledby="tab-fill">
       <h2>照著手上的方塊填色</h2>
-      <p>拿法：<b id="fillhold"></b>。展開圖、3D 方塊和鏡子裡的格子都能點。不想管的格子可以留灰色，一樣能拿去自由轉動。</p>
+      <p>拿法：<b id="fillhold"></b>（右面、上面、前面的中心依序是這三色）。展開圖、3D 方塊和鏡子裡的格子都能點。不想管的格子可以留灰色，一樣能拿去自由轉動。</p>
       <div class="seg" id="fillmode" role="radiogroup" aria-label="點格子時要做什麼"><button role="radio" data-mode="color">填顏色</button><button role="radio" data-mode="mark">加標記</button></div>
       <div id="palette" role="radiogroup" aria-label="顏色"></div>
       <div id="marker" hidden>
@@ -76,7 +76,7 @@
       <div class="row"><button id="fillundo">復原一步</button><button id="clear">全部清空</button><button id="full">填成完成狀態</button><button id="markclear">清除所有標記</button></div>
       <button data-go="free">拿去自由轉動</button>
       <button class="main" id="fillgo" data-go="learn">教我還原這個方塊</button>
-      <button data-gen>生成公式與標準格式</button>
+      <button data-gen>生成公式與文字格式</button>
       <div class="row"><button id="fillsave" data-lib="save">儲存這個方塊</button><button data-lib="open">開啟存檔</button></div>
     </div>
     <div id="p-learn" role="tabpanel" aria-labelledby="tab-learn">
@@ -85,7 +85,7 @@
       <div id="allow" hidden></div>
       <ol id="stages"></ol>
       <div id="lesson"></div>
-      <div class="row"><button data-lib="save">儲存方塊和解法</button><button data-lib="open">開啟存檔</button><button data-gen>生成公式與標準格式</button></div>
+      <div class="row"><button data-lib="save">儲存方塊和解法</button><button data-lib="open">開啟存檔</button><button data-gen>生成公式與文字格式</button></div>
     </div>
   </section>
 </main>
@@ -103,15 +103,19 @@
   <button class="main" id="holdok">完成</button>
 </dialog>
 <dialog id="genbox" aria-labelledby="gentitle">
-  <h2 id="gentitle">生成公式與標準格式</h2>
+  <h2 id="gentitle">生成公式與文字格式</h2>
   <h3>生成公式</h3>
   <p id="gennote" role="status"></p>
   <code id="genmoves"></code>
   <div class="row"><button data-copy="genmoves">複製公式</button><button id="gendemo">從完成的方塊轉一次</button></div>
-  <h3>標準格式（54 格）</h3>
-  <p>順序是上、右、前、下、左、後。字母代表面，可以貼到 cube-solver 的「編輯 → 貼上 facelet」，或其他解題軟體。</p>
+  <h3>文字格式：R U F L D B 順序</h3>
+  <p>順序是右、上、前、左、下、後，每面 9 格，字母代表面。存檔用的就是這個順序。</p>
   <code id="genface" class="long"></code>
-  <div class="row"><button data-copy="genface">複製標準格式</button></div>
+  <div class="row"><button data-copy="genface">複製</button></div>
+  <h3>給其他軟體用：U R F D L B 順序</h3>
+  <p>可以貼到 cube-solver 的「編輯 → 貼上 facelet」，或其他解題軟體。</p>
+  <code id="genurf" class="long"></code>
+  <div class="row"><button data-copy="genurf">複製</button></div>
   <p id="genmsg" role="status"></p>
   <button class="main" id="genclose">關閉</button>
 </dialog>

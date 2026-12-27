@@ -191,10 +191,15 @@ const Optimal = (() => {
     return out;
   }
 
-  /* 只看一部分座標的最短距離 */
-  function distances(size, starts, cores, step) {
-    const d = new Uint8Array(size).fill(255); let now = starts, n = 0; for (const s of starts) d[s] = 0;
-    while (now.length) { n++; const nx = []; for (const v of now) for (const m of cores) { const w = step(v, m); if (d[w] === 255) { d[w] = n; nx.push(w); } } now = nx; }
+  /* 只看兩個座標 (a, b) 的最短距離，編號是 a × nb + b。ta、tb 是轉法表 */
+  function* distances(na, nb, b0, cores, ta, tb) {
+    const d = new Uint8Array(na * nb).fill(255), queue = new Int32Array(na * nb), k = cores.length, ms = Int32Array.from(cores);
+    let end = 1; queue[0] = b0; d[b0] = 0;
+    for (let h = 0; h < end; h++) {
+      const v = queue[h], a = v / nb | 0, b = v - a * nb, n = d[v] + 1, ra = a * 27, rb = b * 27;
+      for (let i = 0; i < k; i++) { const m = ms[i], w = ta[ra + m] * nb + tb[rb + m]; if (d[w] === 255) { d[w] = n; queue[end++] = w; } }
+      if (!(h & 32767)) yield;
+    }
     return d;
   }
 
@@ -290,13 +295,14 @@ const Optimal = (() => {
           const ns = 495, S0 = setOf[home.s], sets = new Uint16Array(ns * M), rep = []; for (let i = 0; i < N4; i++) rep[setOf[i]] ??= i;
           for (let i = 0; i < ns; i++) for (let m = 0; m < M; m++) sets[i * M + m] = setOf[e4[rep[i] * M + m]];
           t = { sets, S0 };
-          t.co = distances(2187 * ns, [S0], cores, (v, m) => co[(v / ns | 0) * M + m] * ns + sets[v % ns * M + m]); yield;
-          t.eo = distances(2048 * ns, [S0], cores, (v, m) => eo[(v / ns | 0) * M + m] * ns + sets[v % ns * M + m]); yield;
+          t.co = yield* distances(2187, ns, S0, cores, co, sets);
+          t.eo = yield* distances(2048, ns, S0, cores, eo, sets);
           const sp = new Int8Array(N4).fill(-1), sl = []; for (let i = 0; i < N4; i++) if (setOf[i] === S0) { sp[i] = sl.length; sl.push(i); }
-          const h0 = sp[home.s], ss = (v, m) => sp[e4[sl[v] * M + m]];
+          const h0 = sp[home.s], mid = new Uint8Array(24 * M); // 中層四塊的排列
+          sl.forEach((v, i) => inner.forEach(m => { mid[i * M + m] = sp[e4[v * M + m]]; }));
           t.sp = sp; t.sl = sl;
-          t.cp = distances(40320 * 24, [h0], inner, (v, m) => cp[(v / 24 | 0) * M + m] * 24 + ss(v % 24, m)); yield;
-          t.ud = distances(40320 * 24, [h0], inner, (v, m) => ud[(v / 24 | 0) * M + m] * 24 + ss(v % 24, m)); yield;
+          t.cp = yield* distances(40320, 24, h0, inner, cp, mid);
+          t.ud = yield* distances(40320, 24, h0, inner, ud, mid);
           // 拿法會影響能轉哪些層時，把拿法也算進距離裡（反著走，所以要反過來找）
           t.held = null;
           if (reach.size > 1) {
