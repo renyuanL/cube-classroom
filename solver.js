@@ -166,7 +166,8 @@ const Lesson = (() => {
       const [title, see] = n === 0 ? ['上面只有一個黃點', '十字的 4 格都不是黃色。從哪一面開始都可以，直接做公式。']
         : line ? ['上面是一條橫線', '把黃色的線擺成左右方向，再做一次公式就會變成十字。']
           : ['上面是 L 形', '把 L 形擺在後面和左邊，像時鐘的 9 點，再做公式。'];
-      step(4, title, see, [], go => {
+      step(4, title, see, [], (go, st) => { // aim：擺好以後，要看的格子在哪裡
+        if (n) st.aim = (line ? ['UL', 'UR'] : ['UB', 'UL']).map(p => C.POS[p].U);
         if (n) bring(go, 'U', line ? () => yUp('UL') && yUp('UR') : () => yUp('UB') && yUp('UL'), line ? '把線擺成橫的' : '把 L 形擺到左後方');
         go(named('cross'), ALG.cross);
       });
@@ -180,7 +181,7 @@ const Lesson = (() => {
         : n === 0
           ? ['4 個角都還沒朝上', '轉動上層，讓左前方角塊的黃色朝左，再做公式。', () => at('UFL', 'L') === yellow]
           : ['有 2 個角朝上', '轉動上層，讓左前方角塊的黃色朝前，再做公式。', () => at('UFL', 'F') === yellow];
-      step(5, title, see, [], go => { bring(go, 'U', ok, '擺好左前方的角塊'); go(named('sune'), ALG.sune); });
+      step(5, title, see, [], (go, st) => { st.aim = [C.POS.UFL[n === 1 ? 'U' : n === 0 ? 'L' : 'F']]; bring(go, 'U', ok, '擺好左前方的角塊'); go(named('sune'), ALG.sune); });
     }
 
     // ── 上層角塊位置 ──
@@ -189,7 +190,8 @@ const Lesson = (() => {
     while (!SIDES.every(pair)) {
       const has = SIDES.some(pair);
       step(6, has ? '找到同色的一對角' : '4 面都沒有同色的一對角',
-        has ? '有一個側面，左右兩個角的顏色相同。把這一面擺到左邊，再做公式。' : '從哪一面開始都可以。先做一次公式，就會出現同色的一對角。', [], go => {
+        has ? '有一個側面，左右兩個角的顏色相同。把這一面擺到左邊，再做公式。' : '從哪一面開始都可以。先做一次公式，就會出現同色的一對角。', [], (go, st) => {
+          if (has) st.aim = [C.POS.ULB.L, C.POS.UFL.L];
           if (has) bring(go, 'U', () => pair('L'), '把同色的一對角擺到左邊');
           go(named('corners'), ALG.corners);
         });
@@ -200,12 +202,13 @@ const Lesson = (() => {
     while (!SIDES.every(bar)) {
       const has = SIDES.some(bar);
       step(7, has ? '有一面已經完成' : '4 面都還沒完成',
-        has ? '有一面的上層 3 格同色。把這一面擺到後面，再做公式，最多做兩次。' : '從哪一面開始都可以。先做一次公式，就會有一面完成。', [], go => {
+        has ? '有一面的上層 3 格同色。把這一面擺到後面，再做公式，最多做兩次。' : '從哪一面開始都可以。先做一次公式，就會有一面完成。', [], (go, st) => {
+          if (has) st.aim = [C.POS.ULB.B, C.POS.UB.B, C.POS.UBR.B];
           if (has) bring(go, 'U', () => bar('B'), '把完成的那一面擺到後面');
           go(`${named('edges')}，開頭兩個 R 可以連著轉半圈`, ALG.edges);
         });
     }
-    step(7, '對齊上層', '上層已經排好，只差轉到和下面兩層對齊。', [], go => bring(go, 'U', () => at('UF', 'F') === mid('F'), '對齊'));
+    step(7, '對齊上層', '上層已經排好，只差轉到和下面兩層對齊。', [C.sort(yellow + mid('F'))], go => bring(go, 'U', () => at('UF', 'F') === mid('F'), '對齊'));
     return { steps, end: s };
   }
   return { STAGES, ALG, NAME, solve };

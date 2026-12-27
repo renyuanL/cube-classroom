@@ -63,4 +63,6 @@ assert(!('solutions' in R.make({ name: '圖樣', state: part, marks })));
   assert.equal(R.read({ ...g, formula_hold: '右上前=紅黃綠' }).formula, null);
 }
 { const old = JSON.parse(JSON.stringify(good)); old.solution[0].title = '頂層邊塊翻到底面，頂底互換、頂十字、頂3邊'; assert.equal(R.read(old).steps[0].title, '上層邊塊翻到下面，上下互換、上十字、上3邊'); } // 舊名稱換成現在的
+// 看圖形的標記（aim）跟著解法一起存；被改壞的不採用
+{ let n = 0; for (let i = 0; i < 20; i++) { const s = C.apply(C.SOLVED, C.scramble()), f = JSON.parse(JSON.stringify(R.make({ name: 'x', state: s }))), b = R.read(f); assert.deepEqual(b.steps.map(x => x.aim), R.plan(s, 'basic').steps.map(x => x.aim)); n += b.steps.filter(x => x.aim).length; f.solution.forEach(x => x.aim &&= [99]); assert(R.read(f).steps.every(x => !x.aim)); } assert(n > 20); }
 console.log('存檔格式測試通過');

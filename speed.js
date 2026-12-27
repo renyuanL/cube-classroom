@@ -115,7 +115,7 @@ const Speed = (() => {
       const p = st[0].parts; if (!/第 3 次/.test(p.at(-1).label)) return st;
       return [{ ...st[0], see: '停在家的正上方後，白色朝上。用 7 步的公式放進去。', parts: [...p.slice(0, -3), { label: `角塊 7 步 ${F}`, moves: M(F) }] }];
     }
-    if (lv.set === 'pll' && aligned(s)) return [{ stage: 7, title: '對齊上層', see: '上層已經排好，只差轉到和下面兩層對齊。', focus: [], parts: [{ label: '對齊', moves: aligned(s) }] }];
+    if (lv.set === 'pll' && aligned(s)) return [{ stage: 7, title: '對齊上層', see: '上層已經排好，只差轉到和下面兩層對齊。', focus: [C.sort('U' + s[22])], parts: [{ label: '對齊', moves: aligned(s) }] }];
     const f = find(lv.set, lv.pair ? [...lv.cases, ...PAIRS] : lv.cases, s); if (!f) return L.solve(s).steps;
     const parts = [{ label: '把空位轉到右前方', moves: f.y }, { label: f.c.parts ? `轉 U 擺好：${top(SPOTS[f.c.id])}` : '轉 U 擺好', moves: f.u, to: SPOTS[f.c.id] }, ...f.c.parts ? f.c.parts.map(p => ({ label: p.label, moves: M(p.alg), to: p.to })) : [{ label: f.c.name ? f.c.alg : `${f.c.id}：${f.c.alg}`, moves: M(f.c.alg) }]].filter(p => p.moves.length);
     if (lv.set === 'pll') { const u = aligned(C.apply(s, parts.flatMap(p => p.moves))); if (u.length) parts.push({ label: '對齊上層', moves: u }); }
@@ -156,11 +156,13 @@ const Speed = (() => {
   const GROUPS = ["R U R'", "R U' R'", "R U2 R'", "F' U' F", "F' U F", "F' U2 F"];
   const TURN = [[], ['y'], ["y'"], ['y2']], cost = (...lists) => lists.reduce((n, l) => n + l.length, 0);
   // 四個槽裡挑步數最少的一組來做；都做不了，表示有塊卡在別的槽，先取出來
-  function nextPair(s) {
+  function nextPair(s, deep = true) {
     let best = null; const open = TURN.map(y => ({ y, t: C.apply(s, y) })).filter(o => !slotDone(o.t));
     const look = (t, pre, out) => { for (const o of out ? TURN.map(y => ({ y, t: C.apply(t, y) })) : open) { if (slotDone(o.t)) continue; const hit = LOOKUP.get(pairKey(o.t)); if (!hit) continue; const n = pre + cost(o.y, hit.u, M(hit.c.alg)); if (!best || n < best.n) best = { n, ...hit, y: o.y, t: o.t, out }; } };
     look(s, 0, null);
     if (!best) for (const o of open) for (const u of U) for (const g of GROUPS) look(C.apply(C.apply(o.t, u), M(g)), cost(o.y, u) + 3, { y: o.y, u, g });
+    // 很少見：兩塊分別卡在兩個槽裡，取出一次還不夠。先取出一塊，再重新找
+    if (!best && deep) for (const o of open) for (const u of U) for (const g of GROUPS) { const b = nextPair(C.apply(C.apply(o.t, u), M(g)), false); if (b && (!best || b.n < best.n)) best = { ...b, first: { y: o.y, u, g } }; }
     return best;
   }
   function solve(start, full = false) {
@@ -171,7 +173,9 @@ const Speed = (() => {
     for (const st of L.solve(s).steps) { if (st.stage > 1) break; steps.push(st); for (const p of st.parts) s = C.apply(s, p.moves); }
     while (!K.reached(3, s)) {
       const b = nextPair(s), f = b.t[22], r = b.t[13], corner = C.sort(b.t[31] + f + r), edge = C.sort(f + r), who = `1 是${C.zh(b.t[31] + f + r)}角塊，2 是${C.zh(f + r)}邊塊。`;
-      if (b.out) add(2, `先取出${C.zh(f + r)}這一組`, `${who}有一塊卡在別的槽裡，先做一組把它帶到上層。`, [corner, edge], [{ label: '把卡住的槽轉到右前方', moves: b.out.y }, { label: '先轉 U', moves: b.out.u }, { label: '帶到上層', moves: M(b.out.g) }]);
+      const takeOut = o => add(2, `先取出${C.zh(f + r)}這一組`, `${who}有一塊卡在別的槽裡，先做一組把它帶到上層。`, [corner, edge], [{ label: '把卡住的槽轉到右前方', moves: o.y }, { label: '先轉 U', moves: o.u }, { label: '帶到上層', moves: M(o.g) }]);
+      if (b.first) { takeOut(b.first); continue; }
+      if (b.out) takeOut(b.out);
       add(2, `${C.zh(f + r)}這一組：${b.c.name}`, `${who}${b.u.length ? '擺好後 ' : ''}${b.c.see}`, [corner, edge], [{ label: '把空位轉到右前方', moves: b.y }, { label: `轉 U 擺好：${top(SPOTS[b.c.id])}`, moves: b.u, to: SPOTS[b.c.id] }, ...b.c.parts.map(p => ({ label: p.label, moves: M(p.alg), to: p.to }))]);
     }
     const look = (stage, set, cases) => {
@@ -179,7 +183,7 @@ const Speed = (() => {
       add(stage, c.name || c.id, c.see || `在公式庫的「${c.group}」。`, [], [{ label: '轉 U 擺好', moves: f.u }, { label: c.alg, moves: M(c.alg) }]); upright(stage);
     };
     if (full) { look(3, 'oll', A.OLL); look(4, 'pll', A.PLL); } else { look(3, 'cross', EO); look(4, 'oll', CO); look(5, 'corners', CP); look(6, 'pll', EP); }
-    add(plan.length - 1, '對齊上層', '上層已經排好，只差轉到和下面兩層對齊。', [], [{ label: '對齊', moves: C.isSolved(s) ? [] : aligned(s) }]);
+    add(plan.length - 1, '對齊上層', '上層已經排好，只差轉到和下面兩層對齊。', [C.sort('U' + s[22])], [{ label: '對齊', moves: C.isSolved(s) ? [] : aligned(s) }]);
     return { steps, end: s };
   }
 

@@ -52,6 +52,8 @@ assert.equal(S.average(r(1, 2, 3, 4), 5), null); assert.equal(S.average(r(9, 1, 
 { const l = r(10, 11, 12, 13, 14); l[0].pen = 'DNF'; assert.equal(S.average(l, 5), 13000 - 0 * 1); l[1].pen = 'DNF'; assert.equal(S.average(l, 5), Infinity); }
 assert.equal(S.show(61239), '1:01.23'); assert.equal(S.show(9999), '9.99'); assert.equal(S.show(125000), '2:05.00'); assert.equal(S.show(Infinity), 'DNF');
 console.log(`${n} 題全部正確，最慢 ${slow} 毫秒`);
+// 兩塊分別卡在兩個槽裡，要取出兩次（以前會當掉）
+{ const s = [...'LRFRUDBLBRFDFRLLDLDDUBFLFRUDUBDDRUUFDFRLLUFBLRBBUBBUFR']; for (const full of [false, true]) assert(C.isSolved(C.apply(s, S.solve(s, full).steps.flatMap(st => st.parts.flatMap(p => p.moves))))); }
 // 「跟著還原」的進階解法：任何打亂、任何拿法都要還原，段落照順序，而且比新手解法短
 { const L = require('../solver.js'), len = steps => steps.reduce((n, st) => n + st.parts.reduce((k, p) => k + p.moves.length, 0), 0), sum = [0, 0, 0], N = +process.argv[2] || 400; let max = 0, out = 0, slowest = 0;
   const HOLDS = [...C.FACES].flatMap(a => [...C.FACES].map(b => [a, b])).filter(([a, b]) => a !== b && C.FACES[(C.FACES.indexOf(a) + 3) % 6] !== b);

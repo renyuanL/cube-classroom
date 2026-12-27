@@ -167,24 +167,37 @@ function goalSpots() {
   let at = demo ? pos - lesson.bounds[currentStep()] : Course.along(h.start, h.moves, state).at; if (at < 0) return [];
   for (const p of parts) { if (at < p.moves.length) return p.to || []; at -= p.moves.length; } return [];
 }
-// 要找的塊做完這一小步會停在哪幾格。用中心的方向對照，所以途中整顆轉過，或沒照著做，位置都正確
-function targetCells() {
-  let from, moves, look;
-  if (tab === 'learn' || (inCourse() && course.mode === 'demo')) {
-    const k = currentStep(), st = lesson?.steps[k]; if (!st) return [];
-    look = st.focus; from = Cube.apply(lesson.start, lesson.flat.slice(0, lesson.bounds[k]).map(x => x.move)); moves = st.parts.flatMap(q => q.moves);
-  } else if (inCourse() && course.mode === 'drill' && drill.hint) ({ start: from, moves, step: { focus: look } } = drill.hint);
-  if (look?.length !== 1) return [];
-  const end = Cube.apply(from, moves), there = Cube.apply(end, Cube.turnsTo(end, state[4], state[22])), at = [...Cube.CORNERS, ...Cube.EDGES].find(n => Cube.pieceAt(there, n) === look[0]);
-  return at ? Cube.cells(at) : [];
+// 現在畫面上講的是哪一小步：{from 開始時的方塊, step}
+function stepNow() {
+  if (tab === 'learn' || (inCourse() && course.mode === 'demo')) { const k = currentStep(), step = lesson?.steps[k]; return step && { from: Cube.apply(lesson.start, lesson.flat.slice(0, lesson.bounds[k]).map(x => x.move)), step }; }
+  if (!inCourse()) return null;
+  return course.mode === 'drill' ? drill.hint && { from: drill.hint.start, step: drill.hint.step } : course.look;
 }
+// 這一小步的標記：on 是要看的格子（圓點），to 是它們要去的位置（虛線框）。
+// 用中心的方向對照，所以途中整顆轉過，或沒照著做，位置都正確
+const spotOf = Object.fromEntries([...Cube.CORNERS, ...Cube.EDGES].flatMap(n => Cube.cells(n).map(i => [i, n])));
+function targets() {
+  const now = stepNow(), none = { on: [], to: [] }; if (!now) return none;
+  const { from, step } = now, moves = parts => parts.flatMap(q => q.moves), places = Object.keys(Cube.POS);
+  if (step.focus.length === 1) { // 找一塊：整塊標圓點（paint 會畫），框是做完這一小步的位置
+    const end = Cube.apply(from, moves(step.parts)), there = Cube.apply(end, Cube.turnsTo(end, state[4], state[22])), at = places.find(n => Cube.pieceAt(there, n) === step.focus[0]);
+    return at ? { on: [], to: Cube.cells(at) } : none;
+  }
+  if (!step.aim) return none;
+  // 看圖形：框是擺好的位置。只在擺的時候標，開始做公式就收起來
+  const ready = Cube.apply(from, moves(step.parts.slice(0, -1))), upright = Cube.apply(state, Cube.turnsTo(state, ready[4], ready[22]));
+  if (!['', 'U', 'U2', "U'"].some(u => Cube.apply(upright, u).join('') === ready.join(''))) return none;
+  const turned = Cube.apply([...Array(54).keys()], Cube.turnsTo(ready, state[4], state[22]));
+  return { to: step.aim.map(a => turned.indexOf(a)), on: step.aim.map(a => { const piece = Cube.pieceAt(ready, spotOf[a]); return Cube.cells(places.find(n => Cube.pieceAt(state, n) === piece)).find(i => state[i] === ready[a]); }) };
+}
+const legend = st => st?.focus.length === 1 ? '圓點是要找的塊，虛線框是它要去的位置。' : st?.aim ? '圓點是要看的格子，虛線框是要擺到的位置。擺好、開始做公式後，標記就會收起來。' : '';
 function drawCoords(pair) {
   const goal = pair ? goalSpots() : [];
   coords.forEach((el, i) => { el.hidden = !pair; el.classList.toggle('goal', i > 1 && goal.includes(i + 1)); });
 }
 function paint() {
-  const pair = pairView(); drawCoords(pair); spotCells = pair ? [] : targetCells(); placeSpots();
-  const look = tab === 'learn' && lesson ? lesson.steps[currentStep()]?.focus || [] : inCourse() ? courseFocus() : [], focus = new Set();
+  const pair = pairView(); drawCoords(pair); const mark = pair ? { on: [], to: [] } : targets(); spotCells = mark.to; placeSpots();
+  const look = tab === 'learn' && lesson ? lesson.steps[currentStep()]?.focus || [] : inCourse() ? courseFocus() : [], focus = new Set(mark.on);
   if (look.length) for (const n of [...Cube.CORNERS, ...Cube.EDGES, ...FACES]) { const ids = n.length > 1 ? Cube.cells(n) : [FACES.indexOf(n) * 9 + 4]; if (look.includes(Cube.sort(ids.map(i => state[i])))) ids.forEach(i => focus.add(i)); }
   state.forEach((c, i) => { const el = stickerEl[i], text = pair ? pair.at[i] || '' : inCourse() ? '' : marks[i]; el.dataset.c = pair?.dim.has(i) ? '.' : c; el.textContent = text; el.style.setProperty('--k', markSize(text)); el.classList.toggle('on', focus.has(i) || (tab === 'fill' && badCells.includes(i))); });
   reflect();
@@ -302,7 +315,7 @@ $('scramble').onsubmit = async e => {
   try {
     const { moves, vars } = Cube.program($('seq').value);
     if (!moves.length) { const n = [...vars.keys()].pop(); throw new Error(n ? `已經定義 ${n}，但還沒有要執行的公式。請在下面加一行寫 ${n}。` : "請先輸入公式，例如 R U R' U'。"); }
-    preview(); if (inCourse() && course.mode === 'demo') { course.mode = 'read'; course.pick = -1; playLog = []; draw(); } // 示範到一半就輸入公式：從目前的樣子接著轉
+    preview(); if (inCourse() && course.mode === 'demo') { course.mode = 'read'; course.look = null; course.pick = -1; playLog = []; draw(); } // 示範到一半就輸入公式：從目前的樣子接著轉
     const log = moveLog(), d = canDrill() ? drill : null; runs.push({ log, at: log.length }); if (log === freeLog) typed.push({ log, at: log.length, moves, text: $('seq').value.trim() });
     if (moves.length > 40) { if (d) { d.t0 ??= performance.now(); d.note = ''; } spin(moves); log.push(...moves); sample = false; paint(); if (d) settle(); save(); redraw(); }
     else { running = true; redraw(); for (const m of moves) { if (moveLog() !== log) break; await boxTurn(m); } }
@@ -735,7 +748,7 @@ function drawLearn() {
     drawSay(flat[pos].move);
   }
   if (flat.length) { $('lesson').insertAdjacentHTML('afterbegin', '<div id="loose"></div>'); drawLoose(); }
-  $('hold').textContent = pairView() ? '1 是角塊，2 是邊塊，小號碼是位置' : st?.focus.length ? '圓點是要找的塊，虛線框是它要去的位置' : holdText();
+  $('hold').textContent = pairView() ? '1 是角塊，2 是邊塊，小號碼是位置' : st?.focus.length ? '圓點是要找的塊，虛線框是它要去的位置' : st?.aim ? '圓點是要看的格子，虛線框是要擺到的位置' : holdText();
   drawBar(); paint();
 }
 $('stages').onclick = e => { const j = e.target.dataset.s; if (j >= 0) jump(lesson.bounds[j]); };
@@ -783,7 +796,7 @@ const learned = new Set(); // 公式庫裡標記「記住了」的情形
 function courseFocus() {
   if (course.mode === 'demo') return lesson.steps[currentStep()]?.focus || [];
   if (course.mode === 'drill') return drill.ok && drill.find ? [drill.find] : drill.hint?.step.focus || [];
-  return shown;
+  return course.look?.step.focus || shown;
 }
 // 看說明、看示範和跟著還原時，也可以拖曳貼紙自己轉。轉過的步驟記在 playLog
 const canPlay = () => (inCourse() ? course.mode !== 'drill' && level().kind !== 'timer' : tab === 'learn' && lesson.flat.length > 0) && !playing && !running && !animating;
@@ -813,6 +826,7 @@ function openLevel(n) {
   playing = false; playLog = []; course.level = n; course.mode = 'read'; course.pick = -1; drill = null; shown = [];
   stopClock(); examples = (level().cases || []).map((c, i) => example(i));
   state = level().kind === 'parts' ? Course.scrambled(front()) : level().kind === 'final' ? Course.scrambled(front()) : examples[0]?.state || clean();
+  course.look = !level().pair && examples[0]?.steps[0] ? { from: examples[0].state, step: examples[0].steps[0] } : null; // 說明畫面的方塊是第一種情形
   draw(); save();
 }
 function openDemo(i) {
@@ -995,7 +1009,7 @@ function drawCourse() {
     (lv.grid ? gridHTML(lv) + `<p class="goal">按任何一格看示範。小圖是從上面往下看，已經擺好位置。</p>` : '') +
     (cases ? `<h3>${lv.grid ? '角塊在槽裡' : '看示範'}</h3>${lv.view ? '<p class="goal">小圖是從上面往下看，已經擺成可以做公式的樣子，下方是前面。</p>' : lv.set === 'f2l' ? `<p class="goal">小圖${lv.pair && lv.cases.some(c => c.diff && !lv.grid) ? '有的從右前方看，有的從上面往下看，都' : '是從右前方看，'}已經擺成可以做公式的樣子。</p>` : ''}<ul class="cases">${cases}</ul>` : '');
   $('drill').innerHTML = lv.kind === 'timer' ? timerHTML() : course.mode === 'demo' ? demoHTML() : course.mode === 'drill' ? drillHTML() : lv.kind === 'lib' ? poolHTML() : `<div class="row"><button class="main" data-round="0">${lv.kind === 'final' ? '開始挑戰' : '開始練習'}</button></div>`;
-  if (lv.kind !== 'timer' && course.mode !== 'drill') { $('drill').insertAdjacentHTML('afterbegin', '<div id="loose"></div>'); drawLoose(); }
+  if (lv.kind !== 'timer' && course.mode !== 'drill') { $('drill').insertAdjacentHTML('afterbegin', '<div id="loose"></div>'); drawLoose(); if (course.mode === 'read' && legend(course.look?.step)) $('level').querySelector('.see').insertAdjacentHTML('afterend', `<p class="goal">3D 方塊是「${lv.cases[0].name}」的例子，${legend(course.look.step)}</p>`); }
   placeBox(); drawRuns();
   $('cards').innerHTML = lv.kind === 'lib' && course.mode !== 'drill' ? cardsHTML() : ''; $('sheet').hidden = !!lv.speed;
   if (course.mode === 'demo') { drawBar(); if (pos < lesson.flat.length) drawSay(lesson.flat[pos].move); }
@@ -1005,7 +1019,7 @@ function demoHTML() {
   const { steps, flat, bounds } = lesson, k = currentStep(), st = steps[k], i = course.pick, c = level().cases[i], lib = level().kind === 'lib', name = c.name || c.id;
   const again = `<button data-demo="${i}">換一個例子</button>${lib ? `<button data-know="${i}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button><button class="main" data-pool="${i}">練這一種</button>` : '<button class="main" data-round="0">我來練習</button>'}`;
   if (!st) return `<h2>示範完成</h2><p>「${name}」就是這樣做。</p><div class="row"><button data-p="0">再看一次</button>${again}</div>`;
-  return `<p class="goal">示範：${name}${steps.length > 1 ? `（第 ${k + 1} 小步，共 ${steps.length} 小步）` : ''}。按下面的「下一步」或「自動播放」。${level().pair ? '外框上變成黑底的號碼，是下一步要把 1、2 轉到的位置。' : st.focus.length ? '圓點是要找的塊，虛線框是它要去的位置。' : ''}</p><h2>${st.title}</h2><p class="see">${st.see}</p>${partsHTML(st.parts, bounds[k], pos)}<p id="say" aria-live="polite"></p><div class="row">${again}</div>`;
+  return `<p class="goal">示範：${name}${steps.length > 1 ? `（第 ${k + 1} 小步，共 ${steps.length} 小步）` : ''}。按下面的「下一步」或「自動播放」。${level().pair ? '外框上變成黑底的號碼，是下一步要把 1、2 轉到的位置。' : legend(st)}</p><h2>${st.title}</h2><p class="see">${st.see}</p>${partsHTML(st.parts, bounds[k], pos)}<p id="say" aria-live="polite"></p><div class="row">${again}</div>`;
 }
 function drillHTML() {
   if (drill.pool) return poolDrill();
@@ -1021,7 +1035,7 @@ function drillHTML() {
 // 轉動按鈕、提示和操作列
 function turnHTML(r) {
   const lv = level(), d = drill, h = d.hint, p = h && Course.along(h.start, h.moves, state), key = m => `<button data-turn="${m}" aria-label="${m}，${say(m)}">${m}</button>`;
-  const help = !h ? '' : `<div class="hint">${h.given ? '' : `<h3>${h.step.title}</h3><p>${h.step.see}</p>${h.step.focus.length === 1 ? '<p class="goal">圓點是要找的塊，虛線框是它要去的位置。</p>' : ''}`}${h.open ? partsHTML(h.step.parts, 0, p.at) : ''}${p.at < 0 ? `<p class="bad">和${h.given ? '題目' : '提示'}不一樣了。按「復原一步」退回${h.given ? '' : '，或按「重新提示」從現在的樣子往下教'}。</p>` : p.half ? '<p>半圈轉了一半，再轉一次。</p>' : ''}
+  const help = !h ? '' : `<div class="hint">${h.given ? '' : `<h3>${h.step.title}</h3><p>${h.step.see}</p>${legend(h.step) ? `<p class="goal">${legend(h.step)}</p>` : ''}`}${h.open ? partsHTML(h.step.parts, 0, p.at) : ''}${p.at < 0 ? `<p class="bad">和${h.given ? '題目' : '提示'}不一樣了。按「復原一步」退回${h.given ? '' : '，或按「重新提示」從現在的樣子往下教'}。</p>` : p.half ? '<p>半圈轉了一半，再轉一次。</p>' : ''}
     <div class="row">${h.open ? '' : '<button data-do="open">看公式</button>'}${p.at < 0 ? '' : `<button data-do="auto">${d.auto ? '暫停' : '做給我看'}</button>`}</div></div>`;
   const more = lv.speed ? extraKeys(lv) : [];
   return `${d.note ? `<p id="say" role="status">${d.note}</p>` : ''}
@@ -1040,8 +1054,8 @@ $('p-course').onclick = async e => {
   else if (pool) openRound(0, pool === 'same' ? drill.pool : poolOf(pool));
   else if (know) { const id = level().cases[know].id; if (!learned.delete(id)) learned.add(id); const all = level().cases.every(c => learned.has(c.id)), k = course.done.indexOf(course.level); if (all && k < 0) course.done.push(course.level); if (!all && k >= 0) course.done.splice(k, 1); drawCourse(); save(); }
   else if (turn) drillTurn(turn);
-  else if (part) { if (course.mode !== 'read') { course.mode = 'read'; drill = null; playLog = []; } course.pick = +part; shown = KIND[LEAD[level().parts[part][0]]](); draw(); }
-  else if (to) { if (course.mode !== 'read') { course.mode = 'read'; drill = null; playLog = []; state = clean(); draw(); } $('trysay').textContent = `${to}：${say(to)}`; playLog.push(to); await animate(to, 500); drawRuns(); drawLoose(); }
+  else if (part) { if (course.mode !== 'read') { course.mode = 'read'; course.look = null; drill = null; playLog = []; } course.pick = +part; shown = KIND[LEAD[level().parts[part][0]]](); draw(); }
+  else if (to) { if (course.mode !== 'read') { course.mode = 'read'; course.look = null; drill = null; playLog = []; state = clean(); draw(); } $('trysay').textContent = `${to}：${say(to)}`; playLog.push(to); await animate(to, 500); drawRuns(); drawLoose(); }
   else if (p && course.mode === 'demo') pick(+p);
   else if (p && drill?.hint) { const { start, moves } = drill.hint, h = Course.along(start, moves, state); if (+p === h.at) drillTurn(h.half || moves[h.at]); }
   else if (act === 'unplay' || act === 'fresh') looseAct(act);

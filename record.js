@@ -76,7 +76,7 @@ const Records = (() => {
     return {
       kind: KIND, version: 4, name, savedAt, order: ORDER, hold: holdOf(state), facelets: reorder(facelets(state)).join(''), ...(formula ? { formula: formula.text, ...(formula.hold === holdOf(state) ? {} : { formula_hold: formula.hold }) } : {}), ...(generate?.length ? { generate: generate.join(' ') } : {}), ...(marks?.some(Boolean) ? { marks: reorder(marks) } : {}), pos, total: total(list), ...(method === 'basic' ? {} : { method }), ...(method === 'short' ? { short: { layers: short.layers, least: short.least, proven: short.proven } } : {}),
       ...(solvable ? { solutions: solutions(state, shortest) } : {}),
-      solution: list.map(s => ({ stage: s.stage, title: s.title, see: s.see, focus: s.focus, parts: s.parts.map(p => ({ label: p.label, moves: p.moves.join(' '), ...(p.to ? { to: p.to } : {}) })) })),
+      solution: list.map(s => ({ stage: s.stage, title: s.title, see: s.see, focus: s.focus, ...(s.aim ? { aim: s.aim } : {}), parts: s.parts.map(p => ({ label: p.label, moves: p.moves.join(' '), ...(p.to ? { to: p.to } : {}) })) })),
     };
   }
 
@@ -95,7 +95,7 @@ const Records = (() => {
     else try {
       const text = v => String(v ?? '').slice(0, 300).replace(/頂底互換/g, '上下互換').replace(/頂(?=[層面]|十字|全面|邊角|3邊)/g, '上').replace(/底(?=[層面])/g, '下'); // 舊存檔的說明用舊名稱（頂層、底層、頂十字…），換成現在的
       steps = r.solution.map(s => ({
-        stage: s.stage, title: text(s.title), see: text(s.see), focus: s.focus.map(String),
+        stage: s.stage, title: text(s.title), see: text(s.see), focus: s.focus.map(String), ...(Array.isArray(s.aim) && s.aim.length < 4 && s.aim.every(i => Number.isInteger(i) && i >= 0 && i < 54 && i % 9 !== 4) ? { aim: s.aim } : {}),
         parts: s.parts.map(p => ({ label: text(p.label), moves: C.parse(p.moves), ...(Array.isArray(p.to) ? { to: p.to.filter(Number.isInteger) } : {}) })),
       }));
       const end = C.apply(state, steps.flatMap(s => s.parts.flatMap(p => p.moves)));
