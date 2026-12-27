@@ -500,9 +500,8 @@ function drawBar() {
 let tally = {};
 function lengthOf(m) {
   if (m === 'short') return found?.start === lesson.start.join('') && found.layers === layers ? found.length : null;
-  if (m === method) return lesson.flat.length;
   const key = lesson.start.join(''); if (tally.key !== key) tally = { key };
-  return tally[m] ??= Records.plan(lesson.start, m).steps.reduce((n, s) => n + s.parts.reduce((k, p) => k + p.moves.length, 0), 0);
+  return tally[m] ??= turnsIn((m === method ? lesson.steps : Records.plan(lesson.start, m).steps).flatMap(s => s.parts.flatMap(p => p.moves)));
 }
 // 換解法時從方塊現在的樣子接著教；已經做完就回到這次的起點
 $('method').onclick = e => {
@@ -522,7 +521,7 @@ async function generate(s, limit, live = () => true) { // live 回傳 false 就�
   while (!job.done) { job.step(12); await new Promise(r => setTimeout(r)); if (!live(job)) return null; }
   if (!job.best) return null;
   if (born.size > 50) born.clear();
-  born.set(key, { moves: job.best.map(Cube.invert).reverse(), proven: job.proven }); return born.get(key);
+  born.set(key, { moves: job.best.map(Cube.invert).reverse(), proven: job.proven, least: job.least }); return born.get(key);
 }
 let genFor = null; // 視窗裡正在看的方塊
 async function openGen() {
@@ -559,14 +558,19 @@ const LAYER = { R: '右', U: '上', F: '前', L: '左', D: '下', B: '後', M: '
 const SETS = { '六個面': 'RUFLDB', 'R U F L': 'RUFL', 'R U F': 'RUF', 'R U': 'RU' };
 const tidy = s => Optimal.LAYERS.filter(l => s.includes(l)).join('');
 const lay = s => [...s].join('、');
-const turnsIn = moves => moves.filter(m => !Optimal.isTurn(m[0])).length; // 整顆轉動不算步數
+const { turnsIn } = Records;
 let layers = 'RUFLDB', hunt = null, found = null; // hunt：正在找；found：最近找到的結果 {start, layers, moves, length, least, proven}
 const chunks = moves => { // 每 6 步一組，方便邊看邊轉
   const n = Math.max(1, Math.ceil(moves.length / 6)), size = Math.ceil(moves.length / n);
   return Array.from({ length: n }, (_, i) => ({ stage: 0, title: n > 1 ? `第 ${i + 1} 組` : '照著轉', see: i ? '接著轉下面這一組。' : '拿法和畫面一樣，從第一個轉法開始。', focus: [], parts: [{ label: '', moves: moves.slice(i * size, (i + 1) * size) }] }));
 };
 const recall = start => found?.start === start.join('') && found.layers === layers;
-function remember(r) { const moves = r.steps.flatMap(s => s.parts.flatMap(p => p.moves)); found = { start: [...r.state].join(''), ...r.short, moves, length: turnsIn(moves) }; }
+function remember(r) { found = { start: r.state, ...r.shortest, length: turnsIn(r.shortest.moves) }; }
+// 這個狀態目前知道的最短解：剛找到的，或把生成公式倒過來
+function shortestOf(key) {
+  if (found?.start === key) { const { layers, moves, least, proven } = found; return { layers, moves, least, proven }; }
+  const g = born.get(key); return g && { layers: tidy('RUFLDB'), moves: g.moves.map(Cube.invert).reverse(), least: g.least || 0, proven: g.proven };
+}
 function readFound(f) { // 重新整理後沿用找到的結果，先確認它真的能還原
   try { const moves = f.moves.map(String), s = [...f.start]; if (Cube.check(s).ok && moves.every(m => /^[RUFLDBMESxyz][2']?$/.test(m) && f.layers.includes(m[0])) && Cube.isSolved(Cube.apply(s, moves))) found = { start: f.start, layers: tidy(f.layers), moves, length: turnsIn(moves), least: f.least | 0, proven: f.proven === true }; } catch { /* 沒有結果 */ }
 }
@@ -628,7 +632,7 @@ function drawLearn() {
   const { steps, flat, bounds } = lesson, k = currentStep(), over = k === steps.length, st = steps[k];
   const list = Records.stages(method), stage = over ? list.length : st.stage; // 還在找最短解時沒有步驟，也算 over
   $('method').innerHTML = Records.METHODS.map(m => `<button role="radio" data-method="${m}" aria-checked="${m === method}">${METHOD[m][0]}${Cube.isSolved(lesson.start) ? '' : `<small>${lengthOf(m) === null ? '可限定層' : `${lengthOf(m)} 步`}</small>`}</button>`).join('');
-  $('methodnote').textContent = METHOD[method][1]; drawLayers(); $('stages').hidden = method === 'short'; $('stages').style.setProperty('--n', list.length);
+  $('methodnote').textContent = METHOD[method][1] + (method === 'short' ? '' : '步數不含整顆轉動。'); drawLayers(); $('stages').hidden = method === 'short'; $('stages').style.setProperty('--n', list.length);
   $('stages').innerHTML = list.map((s, i) => { const j = steps.findIndex(x => x.stage === i); return `<li><button data-s="${j}" class="${i < stage ? 'done' : ''}" ${i === stage ? 'aria-current="step"' : ''} ${j < 0 ? 'disabled title="這個方塊不需要這一段"' : ''}>${s.name}</button></li>`; }).join('');
   { const box = $('stages'), cur = box.querySelector('[aria-current]')?.parentNode; if (cur) box.scrollLeft = cur.offsetLeft - box.offsetLeft - 16; }
   if (method === 'short' && !flat.length && !Cube.isSolved(state)) $('lesson').innerHTML = huntHTML();
@@ -1000,7 +1004,7 @@ function drawLibrary() {
   $('where').textContent = cloudNote === 'ok' ? '存檔放在你的帳號裡，換一台電腦或手機登入也看得到，其他人看不到。' : cloudNote === 'wait' ? '正在連接你的帳號…目前先顯示這個瀏覽器裡的存檔。' : '目前存在這個瀏覽器裡。要換裝置使用，請先存成檔案。';
   const face = (s, k) => `<span>${[...s.slice(k * 9, k * 9 + 9)].map(c => `<i data-c="${c}"></i>`).join('')}</span>`;
   $('saves').innerHTML = saves.map(r => `<li data-id="${r.id}"><div class="thumb" aria-hidden="true">${face(r.state, 0)}${face(r.state, 2)}${face(r.state, 1)}</div>
-    <div><b>${esc(r.name)}</b><small>${when(r.savedAt)}${r.marks.some(Boolean) ? '，有標記' : ''}，${!r.total ? (r.state.includes('.') ? '有灰色格，沒有解法' : '完成的方塊') : `解法共 ${r.total} 步，`}${!r.total ? '' : r.pos >= r.total ? '已完成' : r.pos ? `做到第 ${r.pos} 步` : '還沒開始'}</small></div>
+    <div><b>${esc(r.name)}</b><small>${when(r.savedAt)}${r.marks.some(Boolean) ? '，有標記' : ''}，${!r.total ? (r.state.includes('.') ? '有灰色格，沒有解法' : '完成的方塊') : `${METHOD[r.method][0]}，`}${!r.total ? '' : r.pos >= r.total ? '已完成' : r.pos ? `做到第 ${r.pos} 個動作，共 ${r.total} 個` : '還沒開始'}</small>${r.counts.length ? `<small>${r.counts.map(([m, k]) => `${METHOD[m][0].replace('解法', '')} ${k} 步`).join('、')}</small>` : ''}</div>
     <div class="row">${r.total ? `<button data-do="learn">${r.pos && r.pos < r.total ? '接續解法' : '看解法'}</button>` : ''}<button data-do="fill">載入方塊</button>${downloads || !window.claude?.use ? '<button data-do="file">存成檔案</button>' : ''}<button data-do="del" class="${sureId === r.id ? 'sure' : ''}">${sureId === r.id ? '確定刪除？' : '刪除'}</button></div></li>`).join('') || '<li><p>還沒有存檔。</p></li>';
 }
 function openLibrary(saving) {
@@ -1012,7 +1016,7 @@ function openLibrary(saving) {
 }
 function openRecord(r, where) {
   opened = r; sample = false; playing = false; state = [...r.state]; marks = r.marks.slice(); hold = { top: state[4], front: state[22] }; // 連同存檔時的拿法一起還原
-  freeLog = []; fillLog = []; if (r.steps.length) method = r.method; if (r.short) { layers = r.short.layers; remember(r); } if (r.generate && !born.has(r.state)) born.set(r.state, { moves: r.generate, proven: false });
+  freeLog = []; fillLog = []; if (r.steps.length) method = r.method; if (r.shortest) { layers = r.shortest.layers; remember(r); } if (r.generate && !born.has(r.state)) born.set(r.state, { moves: r.generate, proven: false });
   if (where === 'learn') teach(state, r.pos >= r.total ? 0 : r.pos, r.steps);
   tab = where; badCells = []; draw(); save(); $('library').close(); scrollTo(0, 0);
 }
@@ -1021,21 +1025,21 @@ $('libclose').onclick = () => $('library').close();
 $('saveform').onsubmit = async e => {
   e.preventDefault(); const now = current(); if (!now) return;
   const name = $('savename').value.trim() || `方塊 ${when(Date.now())}`; $('savego').disabled = true; libMsg('儲存中…');
-  const s = [...now.state], rec = Records.make({ ...now, name, generate: s.includes('.') ? null : known(now.state)?.moves });
+  const s = [...now.state], rec = Records.make({ ...now, name, generate: s.includes('.') ? null : known(now.state)?.moves, shortest: shortestOf(now.state) });
   try { const place = await put(rec); opened = Records.read(rec); sample = false; libMsg(`「${rec.name}」${place}${rec.total ? '，包含完整解法' : ''}。`); if (tab === 'learn') drawLearn(); save(); }
   catch (err) { libMsg(err.message, true); }
   drawLibrary();
   // 先存好，再慢慢找生成公式補進去。這段時間內存檔被更新或刪除，就不補
-  if (rec.generate || !opened || opened.savedAt !== rec.savedAt) return;
-  const { id } = opened, g = await generate(s, 1500), same = () => merged().get(id)?.savedAt === rec.savedAt;
-  if (g && same()) try { await put(Records.make({ ...now, name, savedAt: rec.savedAt, generate: g.moves })); } catch { /* 存成檔案時會再補一次 */ }
+  if (rec.generate && rec.solutions?.[Records.NAMES.short] || !opened || opened.savedAt !== rec.savedAt) return;
+  const { id } = opened, g = await generate(s, 4000), same = () => merged().get(id)?.savedAt === rec.savedAt;
+  if (g && same()) try { await put(Records.make({ ...now, name, savedAt: rec.savedAt, generate: g.moves, shortest: shortestOf(now.state) })); if ($('library').open) drawLibrary(); } catch { /* 存成檔案時會再補一次 */ }
 };
 $('saves').onclick = async e => {
   const act = e.target.dataset.do, id = e.target.closest('li')?.dataset.id; if (!act) return;
   const r = allSaves().find(x => x.id === id); if (!r) return;
   if (act === 'learn' || act === 'fill') return openRecord(r, act);
   if (act === 'file') {
-    if (!r.generate && r.total) { libMsg('正在找生成公式…'); r.generate = (await generate([...r.state], 1500))?.moves; } // 舊存檔沒有，存成檔案前補上
+    if (r.total && !(r.generate && r.shortest)) { libMsg('正在找生成公式和步數最少的解法…'); r.generate = (await generate([...r.state], 3000))?.moves; r.shortest ||= shortestOf(r.state); } // 舊存檔沒有，存成檔案前補上
     const text = JSON.stringify(Records.make(r), null, 1), filename = `${r.name.replace(/[\\/:*?"<>|]/g, '-')}.json`;
     if (downloads) try { await downloads.save({ filename, data: text }); libMsg(`已把「${r.name}」存成檔案。`); } catch (err) { libMsg(err?.code === 'declined' ? '沒有存成檔案。' : '這裡不能存檔案，請改用電腦的瀏覽器開啟。', err?.code !== 'declined'); }
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
@@ -1087,7 +1091,7 @@ function show(t) {
     if (t === 'free' && (freeId() !== freeKey || !base)) { freeLog = []; base = shot(); } // 方塊在別頁變過，舊的復原紀錄不能用
   }
   if (t === 'learn' && !Cube.check(state).ok) { tab = 'fill'; t = 'fill'; }
-  if (t === 'learn' && tab !== 'learn') { const r = opened?.state === state.join('') && opened.method === method ? opened : null; if (r?.short) remember(r); teach(state, r?.pos, r?.steps); } // 載入的方塊沒被改過，就用存檔裡的解法
+  if (t === 'learn' && tab !== 'learn') { const r = opened?.state === state.join('') && opened.method === method ? opened : null; if (r?.shortest) remember(r); teach(state, r?.pos, r?.steps); } // 載入的方塊沒被改過，就用存檔裡的解法
   if (TRACKS[t] && tab !== t) { kept = state; tab = t; enter(t); resumeCourse(); }
   tab = t; badCells = []; draw(); save();
 }

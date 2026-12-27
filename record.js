@@ -18,6 +18,28 @@ const Records = (() => {
   const plan = (state, method) => method === 'basic' ? L.solve(state) : S().solve(state, method === 'full'), stages = method => method === 'short' ? [{ name: '步數最少', goal: '照著轉就會還原' }] : method === 'basic' ? L.STAGES : S().PLANS[method];
   const total = steps => steps.reduce((n, s) => n + s.parts.reduce((k, p) => k + p.moves.length, 0), 0);
 
+  const flat = steps => steps.flatMap(s => s.parts.flatMap(p => p.moves));
+  const turnsIn = moves => moves.filter(m => !'xyz'.includes(m[0])).length; // 步數：轉一層算一步，整顆轉動不算
+
+  // 四種解法一起存。前三種照規則重算就有；步數最少要搜尋，找到了才有
+  // shortest：{layers, moves, least, proven}
+  const NAMES = { basic: '新手解法', fast: '進階解法', full: '完整公式', short: '步數最少' };
+  function solutions(state, shortest) {
+    const out = {}, count = moves => ({ steps: turnsIn(moves), rotations: moves.length - turnsIn(moves) });
+    for (const m of ['basic', 'fast', 'full']) {
+      const { steps } = plan([...state], m);
+      out[NAMES[m]] = { ...count(flat(steps)), stages: stages(m).map((s, i) => ({ name: s.name, moves: flat(steps.filter(x => x.stage === i)).join(' ') })).filter(s => s.moves) };
+    }
+    if (shortest) out[NAMES.short] = { ...count(shortest.moves), layers: shortest.layers, least: shortest.least, proven: shortest.proven, moves: shortest.moves.join(' ') };
+    return out;
+  }
+  // 確認步數最少的解真的能用；不能用就丟出錯誤
+  function shortestOf(state, moves, { layers, least, proven }) {
+    const allowed = [...LAYERS].filter(l => String(layers).includes(l)).join('');
+    if (!moves.length || !moves.every(m => allowed.includes(m[0])) || !C.isSolved(C.apply([...state], moves))) throw 0;
+    return { layers: allowed, moves, least: Number.isInteger(least) ? least : 0, proven: proven === true };
+  }
+
   // 程式內部的面順序是 U R F D L B。存檔和畫面改用 R U F L D B：前三個字母是右手座標 x、y、z 的正方向
   // 兩種順序只差 U 和 R 對調、D 和 L 對調，所以同一個函式可以換過去，也可以換回來
   const ORDER = 'RUFLDB', reorder = a => [...ORDER].flatMap(f => { const k = 'URFDLB'.indexOf(f) * 9; return [...a].slice(k, k + 9); });
@@ -35,10 +57,13 @@ const Records = (() => {
     return s.map(c => c === '.' ? c : whole['URFDLB'.indexOf(c) * 9 + 4]);
   }
 
-  function make({ name, state, marks, steps, short, generate, method = 'basic', pos = 0, savedAt = Date.now() }) {
+  function make({ name, state, marks, steps, short, shortest, generate, method = 'basic', pos = 0, savedAt = Date.now() }) {
     const list = steps || ([...state].includes('.') ? [] : plan([...state], method).steps);
+    if (method === 'short') shortest = { ...short, moves: flat(list) };
+    const solvable = !state.includes('.') && !C.isSolved([...state]);
     return {
-      kind: KIND, version: 3, name, savedAt, order: ORDER, hold: holdOf(state), facelets: reorder(facelets(state)).join(''), ...(generate?.length ? { generate: generate.join(' ') } : {}), ...(marks?.some(Boolean) ? { marks: reorder(marks) } : {}), pos, total: total(list), ...(method === 'basic' ? {} : { method }), ...(method === 'short' ? { short: { layers: short.layers, least: short.least, proven: short.proven } } : {}),
+      kind: KIND, version: 4, name, savedAt, order: ORDER, hold: holdOf(state), facelets: reorder(facelets(state)).join(''), ...(generate?.length ? { generate: generate.join(' ') } : {}), ...(marks?.some(Boolean) ? { marks: reorder(marks) } : {}), pos, total: total(list), ...(method === 'basic' ? {} : { method }), ...(method === 'short' ? { short: { layers: short.layers, least: short.least, proven: short.proven } } : {}),
+      ...(solvable ? { solutions: solutions(state, shortest) } : {}),
       solution: list.map(s => ({ stage: s.stage, title: s.title, see: s.see, focus: s.focus, parts: s.parts.map(p => ({ label: p.label, moves: p.moves.join(' '), ...(p.to ? { to: p.to } : {}) })) })),
     };
   }
@@ -52,7 +77,7 @@ const Records = (() => {
     const marks = turn(cleanMarks(r.marks)), blank = state.includes('.');
     let ok = false; try { C.turnsTo(state, 'U', 'F'); ok = blank || C.check(state).ok; } catch { /* 中心顏色不對 */ }
     if (!ok) throw new Error('存檔裡的方塊狀態不能還原，檔案可能被改過。');
-    let method = METHODS.includes(r.method) ? r.method : 'basic', short = null;
+    let method = METHODS.includes(r.method) ? r.method : 'basic', short = null, shortest = null;
     let steps, kept = true;
     if (blank) steps = []; // 有灰色格就沒有解法
     else try {
@@ -65,18 +90,20 @@ const Records = (() => {
       const shaped = steps.every((s, i) => Number.isInteger(s.stage) && s.stage >= (steps[i - 1]?.stage ?? 0) && s.stage < stages(method).length && s.parts.length && s.parts.every(p => p.moves.length));
       if (!shaped || !C.isSolved(end)) throw 0;
       if (method === 'short') {
-        const moves = steps.flatMap(s => s.parts.flatMap(p => p.moves)), layers = [...LAYERS].filter(l => String(r.short.layers).includes(l)).join('');
-        if (!moves.every(m => layers.includes(m[0]))) throw 0;
-        short = { layers, least: Number.isInteger(r.short.least) ? r.short.least : 0, proven: r.short.proven === true };
+        shortest = shortestOf(state, flat(steps), r.short);
+        short = { layers: shortest.layers, least: shortest.least, proven: shortest.proven };
       }
     } catch { if (method === 'short') method = 'basic'; steps = plan(state, method).steps; kept = false; }
     let generate = null; try { const g = C.parse(r.generate.moves ?? r.generate); if (generates(state, g)) generate = g; } catch { /* 舊存檔沒有，或被改過：需要時重新找 */ }
+    const listed = r.solutions?.[NAMES.short];
+    if (!shortest && listed && !blank) try { shortest = shortestOf(state, C.parse(listed.moves), listed); } catch { /* 被改過：需要時重新找 */ }
+    const counts = METHODS.flatMap(m => { const k = m === 'short' && shortest ? turnsIn(shortest.moves) : r.solutions?.[NAMES[m]]?.steps; return m === 'short' && !shortest || !Number.isInteger(k) ? [] : [[m, k]]; });
     const n = total(steps);
     return {
       id: id(state, marks), marks, name: String(r.name || '未命名').slice(0, 40), savedAt: Number.isFinite(r.savedAt) ? r.savedAt : 0,
-      state: state.join(''), steps, method, short, generate, total: n, pos: kept && Number.isInteger(r.pos) ? Math.max(0, Math.min(r.pos, n)) : 0,
+      state: state.join(''), steps, method, short, shortest, counts, generate, total: n, pos: kept && Number.isInteger(r.pos) ? Math.max(0, Math.min(r.pos, n)) : 0,
     };
   }
-  return { reorder, facelets, generates, done, holdOf, id, make, read, cleanMarks, plan, stages, METHODS };
+  return { reorder, facelets, generates, done, holdOf, id, make, read, cleanMarks, plan, stages, turnsIn, METHODS, NAMES };
 })();
 if (typeof module !== 'undefined') module.exports = Records;

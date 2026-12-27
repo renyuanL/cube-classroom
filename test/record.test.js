@@ -45,4 +45,13 @@ for (let i = 0; i < 50; i++) {
   assert.equal(R.read({ ...f, generate: 'R' }).generate, null);
 }
 assert.equal(R.read(good).generate, null);
+// 四種解法一起存，每一種都真的能還原，步數正確
+for (let i = 0; i < 20; i++) {
+  const m = C.scramble(), s = C.apply(C.orient(C.SOLVED, 'U', 'B'), m), moves = [...m].reverse().map(C.invert), shortest = { layers: 'RUFLDB', moves, least: 3, proven: false };
+  const f = JSON.parse(JSON.stringify(R.make({ name: 'x', state: s, method: ['basic', 'fast', 'full'][i % 3], shortest }))), b = R.read(f);
+  assert.deepEqual(Object.keys(f.solutions), ['新手解法', '進階解法', '完整公式', '步數最少']); assert.deepEqual(b.shortest, shortest);
+  Object.values(f.solutions).forEach((v, k) => { const all = C.parse(v.moves ?? v.stages.map(x => x.moves).join(' ')); assert(C.isSolved(C.apply(s, all))); assert.equal(v.steps, all.filter(x => !'xyz'.includes(x[0])).length); assert.equal(v.steps + v.rotations, all.length); assert.equal(b.counts[k][1], v.steps); });
+  assert.equal(R.read({ ...f, solutions: { ...f.solutions, 步數最少: { ...f.solutions.步數最少, moves: 'R' } } }).shortest, null); assert.deepEqual(R.read({ ...f, solutions: undefined }).counts, []);
+}
+assert(!('solutions' in R.make({ name: '圖樣', state: part, marks })));
 console.log('存檔格式測試通過');
