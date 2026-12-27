@@ -49,20 +49,32 @@ const Records = (() => {
   const done = state => C.orient(C.SOLVED, state[4], state[22]);
   const generates = (state, moves) => C.apply(done(state), moves).join('') === [...state].join('');
   const ZH = { U: '黃', R: '橘', F: '綠', D: '白', L: '紅', B: '藍' }, holdOf = s => `右上前=${ZH[s[13]]}${ZH[s[4]]}${ZH[s[22]]}`;
-  // 從 facelets 和拿法找回每一格的顏色；拿法不可能存在（例如左右相反）就丟出錯誤
-  function colours(facelets, hold) {
+  // 完成的方塊，照「右上前=紅黃藍」這種寫法拿好；拿法不可能存在（例如左右相反）就丟出錯誤
+  function wholeOf(hold) {
     const m = /^右上前=([黃橘綠白紅藍])([黃橘綠白紅藍])([黃橘綠白紅藍])$/.exec(String(hold).replace(/\s/g, '')); if (!m) throw 0;
     const [r, u, f] = m.slice(1).map(z => [...'URFDLB'].find(c => ZH[c] === z)), whole = C.orient(C.SOLVED, u, f); if (whole[13] !== r) throw 0;
+    return whole;
+  }
+  // 從 facelets 和拿法找回每一格的顏色
+  function colours(facelets, hold) {
+    const whole = wholeOf(hold);
     const s = reorder(facelets); if ([...'URFDLB'].some((c, k) => s[k * 9 + 4] !== c)) throw 0;
     return s.map(c => c === '.' ? c : whole['URFDLB'.indexOf(c) * 9 + 4]);
   }
 
-  function make({ name, state, marks, steps, short, shortest, generate, method = 'basic', pos = 0, savedAt = Date.now() }) {
+  // 原式：使用者實際執行過的公式，{text 原文, hold 開始時的拿法}。
+  // 從完成的方塊執行一次，得到同一顆（不管最後怎麼拿）才算數
+  const LONG = 5000;
+  function tells(state, formula) {
+    try { return typeof formula.text === 'string' && !!formula.text.trim() && formula.text.length <= LONG && id(C.apply(wholeOf(formula.hold), C.program(formula.text).moves)) === id(state); } catch { return false; }
+  }
+
+  function make({ name, state, marks, formula, steps, short, shortest, generate, method = 'basic', pos = 0, savedAt = Date.now() }) {
     const list = steps || ([...state].includes('.') ? [] : plan([...state], method).steps);
     if (method === 'short') shortest = { ...short, moves: flat(list) };
     const solvable = !state.includes('.') && !C.isSolved([...state]);
     return {
-      kind: KIND, version: 4, name, savedAt, order: ORDER, hold: holdOf(state), facelets: reorder(facelets(state)).join(''), ...(generate?.length ? { generate: generate.join(' ') } : {}), ...(marks?.some(Boolean) ? { marks: reorder(marks) } : {}), pos, total: total(list), ...(method === 'basic' ? {} : { method }), ...(method === 'short' ? { short: { layers: short.layers, least: short.least, proven: short.proven } } : {}),
+      kind: KIND, version: 4, name, savedAt, order: ORDER, hold: holdOf(state), facelets: reorder(facelets(state)).join(''), ...(formula ? { formula: formula.text, ...(formula.hold === holdOf(state) ? {} : { formula_hold: formula.hold }) } : {}), ...(generate?.length ? { generate: generate.join(' ') } : {}), ...(marks?.some(Boolean) ? { marks: reorder(marks) } : {}), pos, total: total(list), ...(method === 'basic' ? {} : { method }), ...(method === 'short' ? { short: { layers: short.layers, least: short.least, proven: short.proven } } : {}),
       ...(solvable ? { solutions: solutions(state, shortest) } : {}),
       solution: list.map(s => ({ stage: s.stage, title: s.title, see: s.see, focus: s.focus, parts: s.parts.map(p => ({ label: p.label, moves: p.moves.join(' '), ...(p.to ? { to: p.to } : {}) })) })),
     };
@@ -95,15 +107,16 @@ const Records = (() => {
       }
     } catch { if (method === 'short') method = 'basic'; steps = plan(state, method).steps; kept = false; }
     let generate = null; try { const g = C.parse(r.generate.moves ?? r.generate); if (generates(state, g)) generate = g; } catch { /* 舊存檔沒有，或被改過：需要時重新找 */ }
+    const told = { text: r.formula, hold: r.formula_hold ?? holdOf(state) }, formula = !blank && tells(state, told) ? told : null;
     const listed = r.solutions?.[NAMES.short];
     if (!shortest && listed && !blank) try { shortest = shortestOf(state, C.parse(listed.moves), listed); } catch { /* 被改過：需要時重新找 */ }
     const counts = METHODS.flatMap(m => { const k = m === 'short' && shortest ? turnsIn(shortest.moves) : r.solutions?.[NAMES[m]]?.steps; return m === 'short' && !shortest || !Number.isInteger(k) ? [] : [[m, k]]; });
     const n = total(steps);
     return {
       id: id(state, marks), marks, name: String(r.name || '未命名').slice(0, 40), savedAt: Number.isFinite(r.savedAt) ? r.savedAt : 0,
-      state: state.join(''), steps, method, short, shortest, counts, generate, total: n, pos: kept && Number.isInteger(r.pos) ? Math.max(0, Math.min(r.pos, n)) : 0,
+      state: state.join(''), steps, method, short, shortest, counts, formula, generate, total: n, pos: kept && Number.isInteger(r.pos) ? Math.max(0, Math.min(r.pos, n)) : 0,
     };
   }
-  return { reorder, facelets, generates, done, holdOf, id, make, read, cleanMarks, plan, stages, turnsIn, METHODS, NAMES };
+  return { reorder, facelets, generates, tells, wholeOf, done, holdOf, id, make, read, cleanMarks, plan, stages, turnsIn, METHODS, NAMES };
 })();
 if (typeof module !== 'undefined') module.exports = Records;

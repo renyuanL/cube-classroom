@@ -54,4 +54,12 @@ for (let i = 0; i < 20; i++) {
   assert.equal(R.read({ ...f, solutions: { ...f.solutions, 步數最少: { ...f.solutions.步數最少, moves: 'R' } } }).shortest, null); assert.deepEqual(R.read({ ...f, solutions: undefined }).counts, []);
 }
 assert(!('solutions' in R.make({ name: '圖樣', state: part, marks })));
+// 原式：保留原文和開始時的拿法，被改過或不符合就不採用
+{
+  const text = "a = R U R' F # 註解\n(a)^5", s = C.apply(R.wholeOf('右上前=紅黃藍'), C.expand(text)), formula = { text, hold: '右上前=紅黃藍' };
+  const f = JSON.parse(JSON.stringify(R.make({ name: 'x', state: s, formula }))); assert.equal(f.formula, text); assert(!('formula_hold' in f)); assert.deepEqual(R.read(f).formula, formula);
+  assert.equal(R.read({ ...f, formula: 'R' }).formula, null); assert.equal(R.read({ ...f, formula: 5 }).formula, null); assert.equal(R.read({ ...f, formula: undefined }).formula, null);
+  const turned = C.apply(s, ['y']), g = JSON.parse(JSON.stringify(R.make({ name: 'x', state: turned, formula }))); assert.equal(g.formula_hold, '右上前=紅黃藍'); assert.deepEqual(R.read(g).formula, formula); // 存檔時換了拿法
+  assert.equal(R.read({ ...g, formula_hold: '右上前=紅黃綠' }).formula, null);
+}
 console.log('存檔格式測試通過');

@@ -105,10 +105,18 @@
 </dialog>
 <dialog id="genbox" aria-labelledby="gentitle">
   <h2 id="gentitle">生成公式與文字格式</h2>
+  <section id="madebox"><h3>原式</h3>
+  <p id="madenote"></p>
+  <code id="made"></code>
+  <div class="row"><button data-copy="made">複製公式</button><button id="madedemo">從完成的方塊轉一次</button></div></section>
   <h3>生成公式</h3>
   <p id="gennote" role="status"></p>
   <code id="genmoves"></code>
   <div class="row"><button data-copy="genmoves">複製公式</button><button id="gendemo">從完成的方塊轉一次</button></div>
+  <h3>找重複公式</h3>
+  <p id="hitnote" role="status"></p>
+  <ol id="hits"></ol>
+  <div class="row"><button id="findrep">開始找</button></div>
   <h3>文字格式：R U F L D B 順序</h3>
   <p>順序是右、上、前、左、下、後，每面 9 格，字母代表面。存檔用的就是這個順序。</p>
   <code id="genface" class="long"></code>
@@ -136,6 +144,7 @@
 <script src="algs.js"></script>
 <script src="speed.js"></script>
 <script src="optimal.js"></script>
+<script src="repeat.js"></script>
 <script src="record.js"></script>
 <script src="app.js"></script>
 </body>

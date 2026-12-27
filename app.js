@@ -281,11 +281,11 @@ $('scramble').onsubmit = async e => {
     const { moves, vars } = Cube.program($('seq').value);
     if (!moves.length) { const n = [...vars.keys()].pop(); throw new Error(n ? `已經定義 ${n}，但還沒有要執行的公式。請在下面加一行寫 ${n}。` : "請先輸入公式，例如 R U R' U'。"); }
     preview(); if (inCourse() && course.mode === 'demo') { course.mode = 'read'; course.pick = -1; playLog = []; draw(); } // 示範到一半就輸入公式：從目前的樣子接著轉
-    const log = moveLog(), d = canDrill() ? drill : null; runs.push({ log, at: log.length });
+    const log = moveLog(), d = canDrill() ? drill : null; runs.push({ log, at: log.length }); if (log === freeLog) typed.push({ log, at: log.length, moves, text: $('seq').value.trim() });
     if (moves.length > 40) { if (d) { d.t0 ??= performance.now(); d.note = ''; } spin(moves); log.push(...moves); sample = false; paint(); if (d) settle(); save(); redraw(); }
     else { running = true; redraw(); for (const m of moves) { if (moveLog() !== log) break; await boxTurn(m); } }
   } catch (err) { msg.className = 'bad'; msg.textContent = err.message; }
-  finally { running = false; redraw(); }
+  finally { running = false; save(); redraw(); }
 };
 // 復原：把最近一次「執行」整段轉回去（之後又手動轉的也一起），再按一次就復原更早的那一次
 let runs = []; // {log 當時的紀錄, at 執行前的長度}
@@ -536,6 +536,29 @@ $('method').onclick = e => {
 function pickMethod(m) {
   method = m; if (pos >= lesson.flat.length) goTo(0); teach(state); drawLearn(); save(); $('method').querySelector('[aria-checked=true]').focus();
 }
+/* ── 原式：從完成的方塊開始，使用者實際執行過的公式 ── */
+const told = new Map(); // 方塊代號（不管拿法）→ {text, hold}
+let typed = []; // 「照公式轉」每次執行的原文：{log, at 從第幾步開始, moves, text}
+const toldFor = s => told.get(Records.id([...s]));
+function tell(s, formula) { const k = Records.id([...s]); told.delete(k); told.set(k, formula); if (told.size > 100) told.delete(told.keys().next().value); }
+// 自由轉動時，把這次轉過的步驟寫成公式。用公式轉的保留原文，手動轉的接成一行
+function note() {
+  if (running || animating || !freeLog.length || state.includes('.') || Cube.isSolved(state) || !Cube.check(state).ok) return;
+  const from = Cube.apply(state, freeLog.map(Cube.invert).reverse()), before = Cube.isSolved(from) ? { text: '', hold: Records.holdOf(from) } : toldFor(from);
+  if (!before) return; // 不是從完成的方塊開始，不知道之前怎麼轉的
+  typed = typed.filter(t => t.log === freeLog);
+  const log = freeLog.slice(); while (log.length && 'xyz'.includes(log.at(-1)[0])) log.pop(); // 最後只是換個拿法，不算
+  const lines = []; let hand = []; const flush = () => { if (hand.length) lines.push(hand.join(' ')); hand = []; };
+  for (let i = 0; i < log.length;) {
+    const t = typed.findLast(t => t.at === i && t.moves.every((m, k) => freeLog[i + k] === m));
+    if (t) { flush(); lines.push(t.text); i += t.moves.length; } else hand.push(log[i++]);
+  }
+  flush();
+  if (lines[0]?.startsWith(GENERATED)) return; // 執行電腦找的生成公式，不是使用者的原式
+  const full = [before.text, ...lines].filter(Boolean).join('\n'), plain = () => [...Cube.program(before.text).moves, ...log].join(' ');
+  for (const text of [() => full, plain]) { const f = { text: text(), hold: before.hold }; if (Records.tells(state, f)) return tell(state, f); } // 名稱互相衝突時，改存展開後的步驟
+}
+const GENERATED = '# 生成公式';
 /* ── 生成公式：把還原的步驟倒過來做 ── */
 const born = new Map(); // 狀態 → {moves, proven}
 function known(key) {
@@ -557,6 +580,8 @@ async function openGen() {
   const s = held(state), mine = genFor = { s }, ok = !s.includes('.') && Cube.check(s).ok, still = () => genFor === mine && $('genbox').open;
   $('genface').textContent = Records.reorder(Records.facelets(s)).join(''); $('genurf').textContent = Records.facelets(s); $('genmsg').textContent = ''; $('genmoves').hidden = true; $('gendemo').disabled = $('genbox').querySelector('[data-copy=genmoves]').disabled = true;
   $('gennote').textContent = Cube.isSolved(s) ? '這是完成的方塊，不用轉。' : s.includes('.') ? '有灰色格的方塊沒有生成公式，要先填滿。' : !ok ? '這個方塊的顏色填得不對，轉不出來。' : '正在找…';
+  const f = mine.formula = toldFor(s); $('madebox').hidden = !f; $('hits').innerHTML = ''; $('hitnote').textContent = '試試看這顆是不是用一段短公式重複幾次轉出來的。'; $('findrep').hidden = false; $('findrep').disabled = !ok || Cube.isSolved(s);
+  if (f) { $('made').textContent = f.text; $('madenote').textContent = `從完成的方塊開始，拿成 ${f.hold}，執行這段公式就會變成這顆方塊。`; }
   $('genbox').showModal(); if (!ok || Cube.isSolved(s)) return;
   await new Promise(r => setTimeout(r, 30));
   const g = await generate(s, 3000, still); if (!still()) return;
@@ -568,15 +593,28 @@ document.querySelectorAll('[data-gen]').forEach(b => b.onclick = openGen);
 $('genclose').onclick = () => $('genbox').close();
 $('genbox').addEventListener('close', () => { genFor = null; });
 $('genbox').addEventListener('click', async e => {
-  const id = e.target.dataset.copy; if (!id) return; const el = $(id);
+  const id = e.target.dataset.copy; if (!id) return; const el = id === 'hit' ? e.target.closest('li').querySelector('code') : $(id);
   let ok = false; try { await navigator.clipboard.writeText(el.textContent); ok = true; } catch { getSelection().selectAllChildren(el); try { ok = document.execCommand('copy'); } catch { /* 只能請使用者自己複製 */ } }
   $('genmsg').textContent = ok ? '已複製。' : '這裡不能自動複製，請選取文字後複製。';
 });
 // 換成完成的方塊，把公式放進「照公式轉」。標記會跟著公式回到原來的格子
-$('gendemo').onclick = () => {
-  const { s, moves } = genFor, back = moves.map(Cube.invert).reverse(); regripTo(s);
-  marks = Cube.apply(marks, back); state = Records.done(s); fillLog = []; $('genbox').close(); tab = ''; show('free'); scrollTo(0, 0);
-  fillSeq(`# 生成公式：從完成的方塊開始\n${moves.join(' ')}`); preview(); fileMsg('方塊已經換成完成的樣子。按「執行」就會轉成剛才那顆。'); save();
+function demo(title, text, from) {
+  const { s } = genFor, start = Records.done(s); regripTo(s);
+  const grip = from && from !== Records.holdOf(s) ? Cube.turnsTo(start, Records.wholeOf(from)[4], Records.wholeOf(from)[22]) : []; // 原式是用別的拿法轉的，先拿成那樣
+  const all = [...grip, ...Cube.program(text).moves], end = Cube.apply(start, all), back = [...all, ...Cube.turnsTo(end, s[4], s[22])].map(Cube.invert).reverse();
+  marks = Cube.apply(marks, back); state = start; fillLog = []; $('genbox').close(); tab = ''; show('free'); scrollTo(0, 0);
+  fillSeq(`${title ? title + '\n' : ''}${grip.length ? `${grip.join(' ')} # 先拿成 ${from}\n` : ''}${text}`); preview(); fileMsg('方塊已經換成完成的樣子。按「執行」就會轉成剛才那顆。'); save();
+}
+$('gendemo').onclick = () => demo(`${GENERATED}：從完成的方塊開始`, genFor.moves.join(' '));
+$('madedemo').onclick = () => demo('', genFor.formula.text, genFor.formula.hold);
+$('hits').onclick = e => { if (e.target.dataset.demo) demo('', genFor.hits[+e.target.dataset.demo]); };
+// 找重複公式：分成小段計算，畫面才不會停住；關掉視窗就停止
+$('findrep').onclick = async () => {
+  const mine = genFor, job = Repeats.search(mine.s); $('findrep').disabled = true; $('hitnote').textContent = '正在試所有的短公式…'; $('hits').innerHTML = '';
+  let r; do { await new Promise(go => setTimeout(go)); if (genFor !== mine) return; const t = performance.now(); do r = job.next(); while (!r.done && performance.now() - t < 12); } while (!r.done);
+  mine.hits = r.value.map(Repeats.text); $('findrep').hidden = true;
+  $('hitnote').textContent = r.value.length ? '這幾條都會轉出這顆方塊，總步數少的排在前面。只看方塊無法判斷原本用的是哪一條。' : '沒有找到。這顆多半不是用 5 步以內的短公式重複轉出來的。';
+  $('hits').innerHTML = r.value.map((h, i) => `<li><code>${mine.hits[i]}</code><small>共 ${h.total} 步${h.times > 1 ? `，${h.moves.length} 步重複 ${h.times} 次` : ''}</small><div class="row"><button data-copy="hit">複製</button><button data-demo="${i}">從完成的方塊轉一次</button></div></li>`).join('');
 };
 // 標記跟著方塊一起轉回原視角
 function regripTo(s) { if (state.join('') !== s.join('')) regrip(); }
@@ -1026,13 +1064,14 @@ async function put(rec) {
   try { writeLocal(m); } catch { throw new Error('這個瀏覽器不允許存檔。可以改用「存成檔案」。'); }
   return '已存在這個瀏覽器';
 }
+const brief = t => { const one = t.replace(/\s*\n\s*/g, '；'); return one.length > 60 ? one.slice(0, 60) + '…' : one; };
 function drawLibrary() {
   const saves = allSaves(), now = current(), same = now && saves.find(r => r.id === Records.id(now.state, now.marks));
   $('savename').disabled = $('savego').disabled = !now; $('savego').textContent = same ? '更新存檔' : '儲存';
   $('where').textContent = cloudNote === 'ok' ? '存檔放在你的帳號裡，換一台電腦或手機登入也看得到，其他人看不到。' : cloudNote === 'wait' ? '正在連接你的帳號…目前先顯示這個瀏覽器裡的存檔。' : '目前存在這個瀏覽器裡。要換裝置使用，請先存成檔案。';
   const face = (s, k) => `<span>${[...s.slice(k * 9, k * 9 + 9)].map(c => `<i data-c="${c}"></i>`).join('')}</span>`;
   $('saves').innerHTML = saves.map(r => `<li data-id="${r.id}"><div class="thumb" aria-hidden="true">${face(r.state, 0)}${face(r.state, 2)}${face(r.state, 1)}</div>
-    <div><b>${esc(r.name)}</b><small>${when(r.savedAt)}${r.marks.some(Boolean) ? '，有標記' : ''}，${!r.total ? (r.state.includes('.') ? '有灰色格，沒有解法' : '完成的方塊') : `${METHOD[r.method][0]}，`}${!r.total ? '' : r.pos >= r.total ? '已完成' : r.pos ? `做到第 ${r.pos} 個動作，共 ${r.total} 個` : '還沒開始'}</small>${r.counts.length ? `<small>${r.counts.map(([m, k]) => `${METHOD[m][0].replace('解法', '')} ${k} 步`).join('、')}</small>` : ''}</div>
+    <div><b>${esc(r.name)}</b><small>${when(r.savedAt)}${r.marks.some(Boolean) ? '，有標記' : ''}，${!r.total ? (r.state.includes('.') ? '有灰色格，沒有解法' : '完成的方塊') : `${METHOD[r.method][0]}，`}${!r.total ? '' : r.pos >= r.total ? '已完成' : r.pos ? `做到第 ${r.pos} 個動作，共 ${r.total} 個` : '還沒開始'}</small>${r.counts.length ? `<small>${r.counts.map(([m, k]) => `${METHOD[m][0].replace('解法', '')} ${k} 步`).join('、')}</small>` : ''}${r.formula ? `<small>原式：${esc(brief(r.formula.text))}</small>` : ''}</div>
     <div class="row">${r.total ? `<button data-do="learn">${r.pos && r.pos < r.total ? '接續解法' : '看解法'}</button>` : ''}<button data-do="fill">載入方塊</button>${downloads || !window.claude?.use ? '<button data-do="file">存成檔案</button>' : ''}<button data-do="del" class="${sureId === r.id ? 'sure' : ''}">${sureId === r.id ? '確定刪除？' : '刪除'}</button></div></li>`).join('') || '<li><p>還沒有存檔。</p></li>';
 }
 function openLibrary(saving) {
@@ -1045,6 +1084,7 @@ function openLibrary(saving) {
 function openRecord(r, where) {
   opened = r; sample = false; playing = false; state = [...r.state]; marks = r.marks.slice(); hold = { top: state[4], front: state[22] }; // 連同存檔時的拿法一起還原
   freeLog = []; fillLog = []; if (r.steps.length) method = r.method; if (r.shortest) { layers = r.shortest.layers; remember(r); } if (r.generate && !born.has(r.state)) born.set(r.state, { moves: r.generate, proven: false });
+  if (r.formula) tell(r.state, r.formula);
   if (where === 'learn') teach(state, r.pos >= r.total ? 0 : r.pos, r.steps);
   tab = where; badCells = []; draw(); save(); $('library').close(); scrollTo(0, 0);
 }
@@ -1053,14 +1093,14 @@ $('libclose').onclick = () => $('library').close();
 $('saveform').onsubmit = async e => {
   e.preventDefault(); const now = current(); if (!now) return;
   const name = $('savename').value.trim() || `方塊 ${when(Date.now())}`; $('savego').disabled = true; libMsg('儲存中…');
-  const s = [...now.state], rec = Records.make({ ...now, name, generate: s.includes('.') ? null : known(now.state)?.moves, shortest: shortestOf(now.state) });
+  const s = [...now.state], rec = Records.make({ ...now, name, formula: toldFor(now.state), generate: s.includes('.') ? null : known(now.state)?.moves, shortest: shortestOf(now.state) });
   try { const place = await put(rec); opened = Records.read(rec); sample = false; libMsg(`「${rec.name}」${place}${rec.total ? '，包含完整解法' : ''}。`); if (tab === 'learn') drawLearn(); save(); }
   catch (err) { libMsg(err.message, true); }
   drawLibrary();
   // 先存好，再慢慢找生成公式補進去。這段時間內存檔被更新或刪除，就不補
   if (rec.generate && rec.solutions?.[Records.NAMES.short] || !opened || opened.savedAt !== rec.savedAt) return;
   const { id } = opened, g = await generate(s, 4000), same = () => merged().get(id)?.savedAt === rec.savedAt;
-  if (g && same()) try { await put(Records.make({ ...now, name, savedAt: rec.savedAt, generate: g.moves, shortest: shortestOf(now.state) })); if ($('library').open) drawLibrary(); } catch { /* 存成檔案時會再補一次 */ }
+  if (g && same()) try { await put(Records.make({ ...now, name, savedAt: rec.savedAt, formula: toldFor(now.state), generate: g.moves, shortest: shortestOf(now.state) })); if ($('library').open) drawLibrary(); } catch { /* 存成檔案時會再補一次 */ }
 };
 $('saves').onclick = async e => {
   const act = e.target.dataset.do, id = e.target.closest('li')?.dataset.id; if (!act) return;
@@ -1139,8 +1179,8 @@ addEventListener('keydown', e => {
 });
 const KEY = 'cube-trainer-1';
 const PLAN = 5; // 教學步驟改版時加 1：舊進度的步數對不上，就從當時的方塊狀態重新安排
-const snap = () => ({ plan: PLAN, tab, state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, leap, layers, found: found && { ...found, job: undefined }, course: snapTrack('course'), speed_: snapTrack('speed'), speedv: 2, learned: [...learned], times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
-function save() { try { localStorage.setItem(KEY, JSON.stringify(snap())); } catch { /* 無法保存時照常使用 */ } }
+const snap = () => ({ plan: PLAN, tab, formula: toldFor(tab === 'learn' && lesson ? lesson.start : inCourse() ? kept : state), state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, leap, layers, found: found && { ...found, job: undefined }, course: snapTrack('course'), speed_: snapTrack('speed'), speedv: 2, learned: [...learned], times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
+function save() { if (tab === 'free') note(); try { localStorage.setItem(KEY, JSON.stringify(snap())); } catch { /* 無法保存時照常使用 */ } }
 function boot(d) {
   if (!d?.state) try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }
   const ok = s => typeof s === 'string' && /^[URFDLB.]{54}$/.test(s);
@@ -1150,6 +1190,7 @@ function boot(d) {
   if (d && ok(d.state)) {
     readTrack('course', d.course); readTrack('speed', d.speedv === 2 ? d.speed_ : moved(d.speed_)); readExtra(d); ({ tab = 'learn', sample = false } = d); speed = [900, 500, 220].includes(d.speed) ? d.speed : 500; $('seq').value = d.seq || ''; $('seqname').value = typeof d.seqname === 'string' ? d.seqname : ''; if (Number.isFinite(d.box)) setBox(d.box);
     state = [...d.state]; marks = Records.cleanMarks(d.marks); if (Number.isInteger(d.nextNo) && d.nextNo >= 0 && d.nextNo <= 999) nextNo = d.nextNo;
+    { const s = tab === 'learn' && ok(d.start) ? [...d.start] : state; if (d.formula && Records.tells(s, d.formula)) tell(s, d.formula); }
     if (tab === 'free') base = ok(d.base?.s) ? { s: [...d.base.s], m: Records.cleanMarks(d.base.m), n: 1 } : shot();
     if (Records.METHODS.includes(d.method)) method = d.method;
     if ([0, 1, 5, 10].includes(d.leap)) leap = d.leap; $('leap').value = leap;
