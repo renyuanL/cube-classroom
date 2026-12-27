@@ -478,7 +478,7 @@ $('prev').onclick = async () => { if (playing || animating || !pos) return; awai
 $('play').onclick = async () => {
   if (playing) { playing = false; return; }
   if (animating || pos >= lesson.flat.length) return;
-  const mine = lesson, id = ++ticket, end = lesson.bounds[currentStep() + 1] ?? lesson.flat.length; playing = true; drawPlayer();
+  const mine = lesson, id = ++ticket, end = lesson.bounds[currentStep() + 1] ?? lesson.flat.length; playing = true; runAll = false; drawPlayer();
   while (playing && id === ticket && lesson === mine && pos < end) {
     await forward(); if (pos < end) drawPlayer(); save();
     if (playing && pos < end) await new Promise(r => setTimeout(r, speed * .35));
@@ -487,7 +487,7 @@ $('play').onclick = async () => {
   playing = false; if (showing()) drawPlayer();
 };
 // 一鍵到底：從現在的位置播到完成，每次跳 leap 步；已經完成就從頭播。leap 是 0 就直接完成
-let leap = 10, ticket = 0; // ticket：每次開始播放換一個號碼，舊的播放看到號碼不同就停
+let leap = 10, runAll = false, ticket = 0; // ticket：每次開始播放換一個號碼，舊的播放看到號碼不同就停
 // 播放中按別的按鈕：先停止播放，等這一步轉完再做。回傳 true 表示已經排好了
 function afterTurn(act) {
   if (!playing) return animating;
@@ -497,7 +497,7 @@ function afterTurn(act) {
 $('allgo').onclick = async () => {
   if (playing) { playing = false; return; }
   if (animating || !lesson.flat.length) return;
-  const mine = lesson, id = ++ticket, end = lesson.flat.length; playing = true;
+  const mine = lesson, id = ++ticket, end = lesson.flat.length; playing = runAll = true;
   if (pos >= end) { goTo(0); drawLearn(); await new Promise(r => setTimeout(r, 500)); } else drawLearn();
   while (playing && id === ticket && lesson === mine && pos < end) {
     if (leap === 1) await forward(); else goTo(leap ? pos + leap : end);
@@ -516,7 +516,9 @@ const showing = () => tab === 'learn' || (inCourse() && course.mode === 'demo');
 const drawPlayer = () => inCourse() ? drawCourse() : drawLearn();
 function drawBar() {
   const over = pos >= lesson.flat.length;
-  $('prev').disabled = !pos || playing; $('next').disabled = over || playing; $('play').disabled = over; $('play').textContent = playing ? '暫停' : '自動播放';
+  $('prev').disabled = !pos || playing; $('next').disabled = over || playing; const all = playing && runAll; // 正在播放的那顆按鈕變成「暫停」，另一顆先停用
+  $('play').disabled = over || all; $('play').textContent = playing && !all ? '暫停' : '自動播放';
+  $('allgo').hidden = $('leap').hidden = tab !== 'learn'; $('allgo').disabled = !lesson.flat.length || (playing && !all); $('allgo').textContent = all ? '暫停' : '一鍵到底';
 }
 // 從這次教學的起點算，三種解法各要幾步
 let tally = {};
@@ -671,7 +673,6 @@ function drawLearn() {
     drawSay(flat[pos].move);
   }
   $('hold').textContent = pairView() ? '1 是角塊，2 是邊塊，小號碼是位置' : st?.focus.length ? '有圓點的是現在要找的塊' : holdText();
-  $('allgo').textContent = playing ? '暫停' : flat.length && over ? '從頭一鍵到底' : '一鍵到底'; $('allgo').disabled = !flat.length;
   drawBar(); paint();
 }
 $('stages').onclick = e => { const j = e.target.dataset.s; if (j >= 0) jump(lesson.bounds[j]); };

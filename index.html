@@ -84,14 +84,14 @@
       <p id="methodnote" class="goal"></p>
       <div id="allow" hidden></div>
       <ol id="stages"></ol>
-      <div class="row" id="runall"><button id="allgo">一鍵到底</button><label for="leap">更新方式</label><select id="leap"><option value="1">每 1 步，有動畫</option><option value="5">每 5 步</option><option value="10" selected>每 10 步</option><option value="0">直接完成</option></select></div>
       <div id="lesson"></div>
       <div class="row"><button data-lib="save">儲存方塊和解法</button><button data-lib="open">開啟存檔</button><button data-gen>生成公式與文字格式</button></div>
     </div>
   </section>
 </main>
 <div id="bar">
-  <button id="prev">上一步</button><button id="next">下一步</button><button id="play" class="main">自動播放</button>
+  <button id="prev">上一步</button><button id="next">下一步</button><button id="play" class="main">自動播放</button><button id="allgo" class="main">一鍵到底</button>
+  <select id="leap" aria-label="一鍵到底的更新方式"><option value="1">每 1 步，有動畫</option><option value="5">每 5 步</option><option value="10" selected>每 10 步</option><option value="0">直接完成</option></select>
   <label for="speed">速度 <select id="speed"><option value="900">慢</option><option value="500" selected>中</option><option value="220">快</option></select></label>
 </div>
 <dialog id="holdbox" aria-labelledby="holdtitle">
