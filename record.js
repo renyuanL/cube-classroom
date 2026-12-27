@@ -93,7 +93,7 @@ const Records = (() => {
     let steps, kept = true;
     if (blank) steps = []; // 有灰色格就沒有解法
     else try {
-      const text = v => String(v ?? '').slice(0, 300).replace(/[頂底][層面]/g, w => (w[0] === '頂' ? '上' : '下') + w[1]); // 舊存檔的說明寫頂層、底層，現在統一叫上層、下層
+      const text = v => String(v ?? '').slice(0, 300).replace(/頂底互換/g, '上下互換').replace(/頂(?=[層面]|十字|全面|邊角|3邊)/g, '上').replace(/底(?=[層面])/g, '下'); // 舊存檔的說明用舊名稱（頂層、底層、頂十字…），換成現在的
       steps = r.solution.map(s => ({
         stage: s.stage, title: text(s.title), see: text(s.see), focus: s.focus.map(String),
         parts: s.parts.map(p => ({ label: text(p.label), moves: C.parse(p.moves), ...(Array.isArray(p.to) ? { to: p.to.filter(Number.isInteger) } : {}) })),

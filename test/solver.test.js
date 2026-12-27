@@ -29,7 +29,7 @@ for (let i = 0; i < N; i++) {
     if (steps[k + 1]?.stage !== st.stage) assert(done[st.stage](s) || (st.stage === 0 && /黃色中心轉到上面/.test(st.title)), `第 ${st.stage} 段沒完成`);
     assert(st.see && st.title);
     for (const p of st.parts) for (const m of p.moves) assert(!'BD'.includes(m[0]), `初學者教學不該轉 ${m}`);
-    if (st.stage === 2) assert(st.parts.filter(p => /頂底互換/.test(p.label)).length <= 3); // 不再連做 5 次
+    if (st.stage === 2) assert(st.parts.filter(p => /上下互換/.test(p.label)).length <= 3); // 不再連做 5 次
   });
   assert(C.isSolved(s)); if (i % 30 > 18) lens.push(n); max = Math.max(max, n);
 }

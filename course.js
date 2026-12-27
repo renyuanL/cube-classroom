@@ -38,7 +38,7 @@ const Course = (() => {
       cases: [{ name: '對準，再翻下去', see: '轉 U 對準中心，轉 y 讓它朝向自己，再轉 F2。', test: st => st.length === 1 && st[0].parts.length > 1 }],
       rounds: [{ name: '只差一片花瓣', test: st => st.length === 1 }, { name: '翻下 4 片花瓣', test: st => st.length === 4 }] },
     { name: '下層角塊', stage: 2, goal: L.STAGES[2].goal,
-      text: ['在上層找一個有白色的角塊，看它另外兩個顏色，它的家就在這兩個顏色的中心之間。把家轉到右前方，再把角塊停在家的正上方。', `接著做「頂底互換」${A.corner}，它會讓右前方上下兩個角塊交換。停好時白色朝哪一面，決定要做幾次。`],
+      text: ['在上層找一個有白色的角塊，看它另外兩個顏色，它的家就在這兩個顏色的中心之間。把家轉到右前方，再把角塊停在家的正上方。', `接著做「上下互換」${A.corner}，它會讓右前方上下兩個角塊交換。停好時白色朝哪一面，決定要做幾次。`],
       cases: [{ name: '白色朝右', see: '做 1 次。', alg: A.corner, test: end(/換 R/) }, { name: '白色朝前', see: `倒著做 1 次，也就是 ${A.cornerBack}。`, alg: "(R U R' U')^(-1)", test: end(/倒著/) }, { name: '白色朝上', see: '做 3 次。', alg: "(R U R' U')^3", test: end(/第 3 次/) }, { name: '卡在下層', see: '上層沒有白色角塊時，先做 1 次把它換上來。', alg: A.corner, test: first(/先取出/) }],
       rounds: [{ name: '白色朝右', test: end(/換 R/) }, { name: '白色朝前', test: end(/倒著/) }, { name: '白色朝上', test: end(/第 3 次/) }, { name: '完成整個第一層', test: st => st.length > 3 }] },
     { name: '中層邊塊', stage: 3, goal: L.STAGES[3].goal,

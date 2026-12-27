@@ -15,7 +15,7 @@ const Lesson = (() => {
     edges: "R (R U)^2 (R' U')^2 R' U R'", // U perm：後面不動，其他三個邊塊輪換
   };
   // 呂仁園替公式取的名字，「照公式轉」也能直接用
-  const NAME = { cross: '頂十字', sune: '頂全面', corners: '頂邊角', edges: '頂3邊' };
+  const NAME = { cross: '上十字', sune: '上全面', corners: '上邊角', edges: '上3邊' };
   const named = k => `${NAME[k]} = ${ALG[k]}`;
   const STAGES = [
     { name: '小花', goal: '讓 4 個白色邊塊圍在黃色中心旁邊，白色朝上。' },
@@ -125,16 +125,16 @@ const Lesson = (() => {
         step(2, `放進白${C.zh(pair)}角塊`, `它的家在${C.zh(pair[0])}色和${C.zh(pair[1])}色中心之間的下層。先停在家的正上方，再看白色朝哪一面。`, [c], (go, st) => {
           bring(go, 'y', () => C.sort(mid('F') + mid('R')) === pair, '把它的家轉到右前方');
           bring(go, 'U', () => where(c) === 'URF', '停在家的正上方');
-          if (at('URF', 'R') === white) { st.see += '停好後白色朝右，做一次「頂底互換」就會放好。'; go(`頂底互換 ${ALG.corner}`, ALG.corner); }
+          if (at('URF', 'R') === white) { st.see += '停好後白色朝右，做一次「上下互換」就會放好。'; go(`上下互換 ${ALG.corner}`, ALG.corner); }
           else if (at('URF', 'F') === white) {
-            st.see += `停好後白色朝前，把「頂底互換」倒著做一次。${ALG.corner} 做 6 次會恢復原狀，所以倒著做 1 次就等於做 5 次。`;
-            go("頂底互換倒著做 (R U R' U')^(-1)", ALG.cornerBack);
-          } else { st.see += '停好後白色朝上，「頂底互換」要做 3 次。'; for (let i = 1; i <= 3; i++) go(`頂底互換，第 ${i} 次（共 3 次）`, ALG.corner); }
+            st.see += `停好後白色朝前，把「上下互換」倒著做一次。${ALG.corner} 做 6 次會恢復原狀，所以倒著做 1 次就等於做 5 次。`;
+            go("上下互換倒著做 (R U R' U')^(-1)", ALG.cornerBack);
+          } else { st.see += '停好後白色朝上，「上下互換」要做 3 次。'; for (let i = 1; i <= 3; i++) go(`上下互換，第 ${i} 次（共 3 次）`, ALG.corner); }
         });
       } else {
         const c = C.pieceAt(s, BOT_C.find(q => !solvedAt(q)));
-        step(2, `先取出白${C.zh(c.replace(white, ''))}角塊`, '上層已經沒有白色角塊，但這一塊在下層放錯了。做一次「頂底互換」把它換到上層。', [c], go => {
-          bring(go, 'y', () => where(c) === 'DFR', '把它轉到右前方'); go(`頂底互換 ${ALG.corner}`, ALG.corner);
+        step(2, `先取出白${C.zh(c.replace(white, ''))}角塊`, '上層已經沒有白色角塊，但這一塊在下層放錯了。做一次「上下互換」把它換到上層。', [c], go => {
+          bring(go, 'y', () => where(c) === 'DFR', '把它轉到右前方'); go(`上下互換 ${ALG.corner}`, ALG.corner);
         });
       }
     }

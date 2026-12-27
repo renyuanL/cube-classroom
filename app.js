@@ -979,9 +979,9 @@ $('p-course').onclick = async e => {
   else if (act === 'undo') { const d = drill; if (!d.log.length) return; d.note = ''; await animate(Cube.invert(d.log.pop()), 220); drawCourse(); save(); }
   else if (act === 'retry') { state = [...drill.start]; drill.log = []; drill.note = ''; if (!drill.hint?.given) drill.hint = null; drawCourse(); save(); }
 };
-$('sheet').querySelector('div').innerHTML = `<table><tbody>${[['頂底互換', Lesson.ALG.corner, '白色朝右'], ['倒著做', "(R U R' U')^(-1)", '白色朝前'], ['做 3 次', "(R U R' U')^3", '白色朝上'], ['右插', Lesson.ALG.right, '邊塊停在前面'], ['左插', Lesson.ALG.left, '邊塊停在右面'],
+$('sheet').querySelector('div').innerHTML = `<table><tbody>${[['上下互換', Lesson.ALG.corner, '白色朝右'], ['倒著做', "(R U R' U')^(-1)", '白色朝前'], ['做 3 次', "(R U R' U')^3", '白色朝上'], ['右插', Lesson.ALG.right, '邊塊停在前面'], ['左插', Lesson.ALG.left, '邊塊停在右面'],
   ...[['cross', '線擺橫的，L 擺左後'], ['sune', '魚頭擺左前'], ['corners', '同色的兩角在左'], ['edges', '完成的一面在後']].map(([k, w]) => [Lesson.NAME[k], Lesson.ALG[k], w])].map(([a, b, c]) => `<tr><th>${a}</th><td><code>${b}</code></td><td>${c}</td></tr>`).join('')}</tbody></table>`;
-$('mine').dataset.text = `${Object.keys(Lesson.NAME).map(k => `${Lesson.NAME[k]} = ${Lesson.ALG[k]}`).join('\n')}\n#--------\n頂十字   # 想做哪一條，就寫哪個名字`;
+$('mine').dataset.text = `${Object.keys(Lesson.NAME).map(k => `${Lesson.NAME[k]} = ${Lesson.ALG[k]}`).join('\n')}\n#--------\n上十字   # 想做哪一條，就寫哪個名字`;
 // 記住學到哪裡；練習到一半也會留著
 function snapTrack(t) {
   const now = t === track && inCourse(), at = TRACKS[t].at, d = now ? drill : TRACKS[t].drill;

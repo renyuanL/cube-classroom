@@ -30,7 +30,7 @@ npm test
   可用 `A = R U R' U'` 命名、`#` 註解，`order()` 計算重複幾次會恢復原狀。
   可用 r l u d f b（連中間層一起轉）與 M E S（只轉中間層）。公式可寫 `(A)^5`、`(A)^(-1)`、`(A)'`，也接受 cube-solver 的 `(A)5`、`(A)-1`；`node test/notation.test.js` 測試。
 - `solver.js`：層先法教學解法，只轉 R、U、F、L 四層。照初學者的規則走，不追求最短。
-- `course.js`：新手課程 11 關的課文、示範題型與隨機出題，`node test/course.test.js` 測試。常用公式與名稱（頂十字、頂全面、頂邊角、頂3邊、頂底互換、左右插）由呂仁園提供。
+- `course.js`：新手課程 11 關的課文、示範題型與隨機出題，`node test/course.test.js` 測試。常用公式與名稱（上十字、上全面、上邊角、上3邊、上下互換、左右插）由呂仁園提供。
 - `algs.js`：41 種 F2L（德魯魔方 DeroCube 整理，取自 reco.nz）、57 種 OLL 與 21 種 PLL（Feliks Zemdegs 與 Andy Klise）的公式。
 - `optimal.js`：步數最少解法。先用雙向搜尋找可以證明的最短解，找不到再用兩段式搜尋（Kociemba）在時限內盡量縮短，並用 Schreier-Sims 判斷只用選定的層能不能還原。每一層轉 90 或 180 度算一步，整顆轉動不算。`node test/optimal.test.js` 驗證。
 - `speed.js`：加速課程 15 關、辨認情形、出題與計時器平均。F2L 九宮格的編號法與 a、c、e 系列由呂仁園提供，整理成兩種結尾與第一組對照。`node test/speed.test.js` 驗證每條公式，並確認三組公式不重複、完整涵蓋所有情形。
