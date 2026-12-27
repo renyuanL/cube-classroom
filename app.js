@@ -220,9 +220,10 @@ function toScreen([x, y, z]) {
 }
 $('stage').addEventListener('pointerdown', e => {
   if (e.target.closest('button') || drag) return;
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, i: e.target.dataset?.i, cell: mirrorCell(e), moved: false };
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, i: e.target.dataset?.i, cell: mirrorCell(e), moved: false, whole: e.button === 2 || (e.button === 0 && e.ctrlKey) }; // 右鍵（Mac 可用 Ctrl 加左鍵）是整顆轉動
   $('stage').setPointerCapture(e.pointerId);
 });
+$('stage').addEventListener('contextmenu', e => e.preventDefault());
 $('stage').addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -234,9 +235,9 @@ $('stage').addEventListener('pointermove', e => {
       const v = toScreen(Cube.cross(s.normal, a)), score = (v[0] * dx + v[1] * dy) / (Math.hypot(...v) || 1);
       if (!best || score > best.score) best = { score, f, side: Cube.dot(s.pos, a) };
     }
-    if (best.side) {
-      drag = null;
-      (tab === 'free' ? doFree : canDrill() ? drillTurn : playTurn)(best.side > 0 ? best.f : FACES[(FACES.indexOf(best.f) + 3) % 6] + "'");
+    if (drag.whole || best.side) {
+      const whole = drag.whole; drag = null;
+      (tab === 'free' ? doFree : canDrill() ? drillTurn : playTurn)(whole ? { R: 'x', L: "x'", U: 'y', D: "y'", F: 'z', B: "z'" }[best.f] : best.side > 0 ? best.f : FACES[(FACES.indexOf(best.f) + 3) % 6] + "'");
       return;
     }
   }
@@ -244,7 +245,7 @@ $('stage').addEventListener('pointermove', e => {
   ry += (e.clientX - drag.x) * .5; rx = Math.max(-80, Math.min(80, rx - (e.clientY - drag.y) * .5));
   drag.x = e.clientX; drag.y = e.clientY; look();
 });
-$('stage').addEventListener('pointerup', () => { const i = drag?.i ?? drag?.cell; if (drag && !drag.moved && i >= 0) { if (tab === 'fill') fillCell(+i); else if (inCourse()) answer(+i); } drag = null; });
+$('stage').addEventListener('pointerup', () => { const i = drag?.i ?? drag?.cell; if (drag && !drag.moved && !drag.whole && i >= 0) { if (tab === 'fill') fillCell(+i); else if (inCourse()) answer(+i); } drag = null; });
 $('stage').addEventListener('pointercancel', () => drag = null);
 $('view').onclick = async () => {
   if (animating || running) return;
@@ -481,7 +482,7 @@ function goTo(p) {
 let method = 'basic'; // 跟著還原用哪一種解法：basic 新手、fast 進階、full 完整公式、short 步數最少
 const METHOD = { basic: ['新手解法', '一次放好一塊，公式最少，慢慢來也做得完。'], fast: ['進階解法', '加速課程教的方法：F2L 九宮格，再加上兩段式 OLL 和 PLL。'], full: ['完整公式', 'F2L 之後，OLL 和 PLL 各用 1 條公式，步數較少，但要記得公式庫。'], short: ['步數最少', '由電腦盡量找最少的步數，不是照公式做，所以中間看不出規律。'] };
 function teach(start, p = 0, steps) {
-  hunt = null; steps ||= method === 'short' ? seek(start) : Records.plan(start, method).steps;
+  hunt = null; playLog = []; steps ||= method === 'short' ? seek(start) : Records.plan(start, method).steps;
   const flat = [], bounds = [];
   steps.forEach((s, step) => { bounds.push(flat.length); s.parts.forEach((q, part) => q.moves.forEach(move => flat.push({ move, step, part }))); });
   lesson = { start, steps, flat, bounds, marks: inCourse() ? null : marks }; goTo(p | 0);
@@ -490,7 +491,7 @@ function teach(start, p = 0, steps) {
 function currentStep() { return pos < lesson.flat.length ? lesson.flat[pos].step : lesson.steps.length; }
 // 點公式按鈕：點到下一步就轉給你看，點其他的就跳到那一步之前
 function pick(p) { if (p === pos && !playing) $('next').click(); else jump(p); }
-function jump(p) { if (animating) return; playing = false; if (inCourse()) playLog = []; goTo(p); drawPlayer(); save(); }
+function jump(p) { if (animating) return; playing = false; playLog = []; goTo(p); drawPlayer(); save(); }
 async function forward() {
   if (animating || pos >= lesson.flat.length) return;
   backToDemo(); drawSay(lesson.flat[pos].move, true);
@@ -519,7 +520,7 @@ function afterTurn(act) {
 }
 $('allgo').onclick = async () => {
   if (playing) { playing = false; return; }
-  if (animating || !lesson.flat.length) return;
+  if (animating || !lesson.flat.length) return; backToDemo();
   const mine = lesson, id = ++ticket, end = lesson.flat.length; playing = runAll = true;
   if (pos >= end) { goTo(0); drawLearn(); await new Promise(r => setTimeout(r, 500)); } else drawLearn();
   while (playing && id === ticket && lesson === mine && pos < end) {
@@ -733,12 +734,14 @@ function drawLearn() {
       `<p id="say" aria-live="polite"></p>` + (sample ? '<div class="row"><button data-act="fill">改用我手上的方塊</button><button data-act="again">換一組打亂</button></div><p class="goal">目前是隨機打亂的示範方塊。</p>' : '');
     drawSay(flat[pos].move);
   }
+  if (flat.length) { $('lesson').insertAdjacentHTML('afterbegin', '<div id="loose"></div>'); drawLoose(); }
   $('hold').textContent = pairView() ? '1 是角塊，2 是邊塊，小號碼是位置' : st?.focus.length ? '圓點是要找的塊，虛線框是它要去的位置' : holdText();
   drawBar(); paint();
 }
 $('stages').onclick = e => { const j = e.target.dataset.s; if (j >= 0) jump(lesson.bounds[j]); };
 $('lesson').onclick = e => {
   const { p, act } = e.target.dataset;
+  if (e.target.dataset.do) return looseAct(e.target.dataset.do);
   if (p) pick(+p);
   if (animating || playing) return;
   if (act === 'again') { marks = Array(54).fill(''); teach(Cube.apply(solved(), Cube.scramble())); drawLearn(); save(); scrollTo(0, 0); }
@@ -782,20 +785,28 @@ function courseFocus() {
   if (course.mode === 'drill') return drill.ok && drill.find ? [drill.find] : drill.hint?.step.focus || [];
   return shown;
 }
-// 看說明或看示範時，也可以拖曳貼紙自己轉。轉過的步驟記在 playLog
-const canPlay = () => inCourse() && !canDrill() && course.mode !== 'drill' && level().kind !== 'timer' && !playing && !running && !animating;
+// 看說明、看示範和跟著還原時，也可以拖曳貼紙自己轉。轉過的步驟記在 playLog
+const canPlay = () => (inCourse() ? course.mode !== 'drill' && level().kind !== 'timer' : tab === 'learn' && lesson.flat.length > 0) && !playing && !running && !animating;
 async function playTurn(move) {
   if (!canPlay()) return;
   playLog.push(move); await animate(move, 220);
-  if (course.mode === 'demo') { // 自己轉到下一步的樣子，示範就跟著前進；轉回來就當作沒轉過
+  if (showing()) { // 自己轉到下一步的樣子，示範就跟著前進；轉回來就當作沒轉過
     const now = state.join(''), at = p => Cube.apply(lesson.start, lesson.flat.slice(0, p).map(x => x.move)).join('');
-    if (pos < lesson.flat.length && at(pos + 1) === now) { pos++; playLog = []; drawCourse(); } else if (at(pos) === now) playLog = [];
+    if (pos < lesson.flat.length && at(pos + 1) === now) { pos++; playLog = []; drawPlayer(); } else if (at(pos) === now) playLog = [];
   }
   drawLoose(); drawRuns(); save();
 }
 // 離開自己轉的樣子，回到示範的進度
-function backToDemo() { if (inCourse() && course.mode === 'demo' && playLog.length) { playLog = []; goTo(pos); paint(); drawLoose(); } }
-const looseHTML = () => { const n = playLog.length, demo = course.mode === 'demo'; return !n ? `<p class="goal">${demo ? '也可以' : ''}拖曳 3D 方塊上的貼紙${demo ? '，自己' : '可以'}轉動那一層。</p>` : `<p role="status">你自己轉了 ${n} 下。${demo ? '按「下一步」會先回到示範，再繼續。' : ''}</p><div class="row"><button data-do="unplay">復原一步</button><button data-do="fresh">${demo ? '回到示範' : '回到原來的樣子'}</button></div>`; };
+function backToDemo() { if (showing() && playLog.length) { playLog = []; goTo(pos); paint(); drawLoose(); } }
+const looseHTML = () => { const n = playLog.length, demo = showing(), learn = tab === 'learn', home = learn ? '剛才的進度' : '示範'; return !n ? `<p class="goal">${demo ? '也可以' : ''}拖曳 3D 方塊上的貼紙${demo ? '，自己' : '可以'}轉動那一層。<span class="mouse">按住滑鼠右鍵拖曳貼紙，整顆方塊會一起轉。</span></p>` : `<p role="status">你自己轉了 ${n} 下。${demo ? `按「下一步」會先回到${home}，再繼續。` : ''}</p><div class="row"><button data-do="unplay">復原一步</button><button data-do="fresh">${demo ? `回到${home}` : '回到原來的樣子'}</button>${learn ? '<button data-do="reteach">從這裡接著教</button>' : ''}</div>`; };
+async function looseAct(act) {
+  if (animating || playing || running || !playLog.length) return;
+  if (act === 'unplay') await animate(Cube.invert(playLog.pop()), 220);
+  else if (act === 'reteach') { teach(state); drawLearn(); }
+  else if (showing()) backToDemo();
+  else { spin(playLog.splice(0).reverse().map(Cube.invert)); paint(); }
+  drawLoose(); if (inCourse()) drawRuns(); save();
+}
 function drawLoose() { const el = $('loose'); if (el) el.innerHTML = looseHTML(); }
 function openLevel(n) {
   if (animating) return;
@@ -1005,7 +1016,7 @@ function drillHTML() {
     return `${head}<p id="say" role="status">${well}</p><div class="row">${!lastRound ? `<button class="main" data-round="${d.round + 1}">下一題</button>` : !lastLevel ? `<button class="main" data-l="${course.level + 1}">下一關：${LEVELS[course.level + 1].name}</button>` : ''}<button data-round="${d.round}">${lv.kind === 'final' ? '再挑戰一次' : '同一種再練一題'}</button></div>`;
   }
   if (d.find) return `${head}<p>直接點 3D 方塊或鏡子裡的貼紙，拖曳可以換角度。</p>${d.note ? `<p id="say" role="status">${d.note}</p>` : ''}<div class="row"><button data-round="${d.round}">換一題</button></div>`;
-  return `${head}<p>拖曳貼紙轉動，或用下面的按鈕。${r.path ? '' : `目標：${lv.kind === 'final' ? '六面都完成。' : lv.goal}`}</p>${turnHTML(r)}`;
+  return `${head}<p>拖曳貼紙轉動，或用下面的按鈕。<span class="mouse">按住滑鼠右鍵拖曳貼紙是整顆轉動。</span>${r.path ? '' : `目標：${lv.kind === 'final' ? '六面都完成。' : lv.goal}`}</p>${turnHTML(r)}`;
 }
 // 轉動按鈕、提示和操作列
 function turnHTML(r) {
@@ -1033,8 +1044,7 @@ $('p-course').onclick = async e => {
   else if (to) { if (course.mode !== 'read') { course.mode = 'read'; drill = null; playLog = []; state = clean(); draw(); } $('trysay').textContent = `${to}：${say(to)}`; playLog.push(to); await animate(to, 500); drawRuns(); drawLoose(); }
   else if (p && course.mode === 'demo') pick(+p);
   else if (p && drill?.hint) { const { start, moves } = drill.hint, h = Course.along(start, moves, state); if (+p === h.at) drillTurn(h.half || moves[h.at]); }
-  else if (act === 'unplay') { if (!playLog.length || playing) return; await animate(Cube.invert(playLog.pop()), 220); drawLoose(); drawRuns(); save(); }
-  else if (act === 'fresh') { if (playing) return; if (course.mode === 'demo') backToDemo(); else { spin(playLog.splice(0).reverse().map(Cube.invert)); paint(); drawLoose(); } drawRuns(); save(); }
+  else if (act === 'unplay' || act === 'fresh') looseAct(act);
   else if (act === 'hint') { hintNow(); drawCourse(); save(); }
   else if (act === 'open') { drill.hint.open = true; drawCourse(); }
   else if (act === 'undo') { const d = drill; if (!d.log.length) return; d.note = ''; await animate(Cube.invert(d.log.pop()), 220); drawCourse(); save(); }
