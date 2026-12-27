@@ -332,6 +332,11 @@ $('seqsave').onclick = async () => {
   let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch { $('seq').select(); try { ok = document.execCommand('copy'); } catch { /* 只能請使用者自己複製 */ } }
   fileMsg(ok ? `這裡不能下載檔案，已改為複製文字。請貼到記事本，存成 ${seqName()}${SEQ}。` : '這裡不能下載檔案。請複製文字框的內容，貼到記事本儲存。', !ok);
 };
+function fillSeq(text) { // 用「輸入」的方式取代，才能按 Ctrl+Z 找回原本的文字；回傳原本有沒有別的文字
+  const box = $('seq'), had = box.value.trim() && box.value !== text; box.focus(); box.select();
+  if (!(text ? document.execCommand('insertText', false, text) : document.execCommand('delete')) || box.value !== text) box.value = text;
+  box.setSelectionRange(0, 0); box.scrollTop = 0; return had;
+}
 $('seqload').onclick = () => $('seqpick').click();
 $('seqpick').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -339,10 +344,7 @@ $('seqpick').onchange = async e => {
     if (f.size > 1000000) throw new Error(`檔案太大，不像是公式：${f.name}`);
     let text; try { text = new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer()).replace(/\r\n?/g, '\n'); } catch { throw new Error(`不是 UTF-8 文字檔：${f.name}`); }
     if (text.includes('\0')) throw new Error(`不是文字檔：${f.name}`);
-    const box = $('seq'), had = box.value.trim() && box.value !== text;
-    box.focus(); box.select(); // 用「輸入」的方式取代，才能按 Ctrl+Z 找回原本的文字
-    if (!(text ? document.execCommand('insertText', false, text) : document.execCommand('delete')) || box.value !== text) box.value = text;
-    box.setSelectionRange(0, 0); box.scrollTop = 0; $('seqname').value = f.name.replace(/(\.cubeseq|\.txt)+$/i, '').slice(0, 60);
+    const had = fillSeq(text); $('seqname').value = f.name.replace(/(\.cubeseq|\.txt)+$/i, '').slice(0, 60);
     preview(); fileMsg(`已載入：${f.name}。按「執行」方塊才會轉。${had ? '要找回原本的文字，請在文字框按 Ctrl+Z。' : ''}`); save();
   } catch (err) { fileMsg(err.message, true); }
 };
@@ -507,6 +509,51 @@ $('method').onclick = e => {
   const m = e.target.closest('button')?.dataset.method; if (!m || m === method || animating || playing) return;
   method = m; if (pos >= lesson.flat.length) goTo(0); teach(state); drawLearn(); save(); $('method').querySelector('[aria-checked=true]').focus();
 };
+/* ── 生成公式：把還原的步驟倒過來做 ── */
+const born = new Map(); // 狀態 → {moves, proven}
+function known(key) {
+  if (found?.start === key && found.moves.every(m => 'RUFLDB'.includes(m[0])) && !(born.get(key)?.moves.length <= found.moves.length)) born.set(key, { moves: found.moves.map(Cube.invert).reverse(), proven: found.proven && found.layers === tidy('RUFLDB') });
+  return born.get(key);
+}
+async function generate(s, limit, live = () => true) { // live 回傳 false 就停止
+  const key = s.join(''); if (s.includes('.') || !Cube.check(s).ok || Cube.isSolved(s)) return null;
+  if (known(key)) return known(key);
+  const job = Optimal.start(s, [...'RUFLDB'], { limit });
+  while (!job.done) { job.step(12); await new Promise(r => setTimeout(r)); if (!live(job)) return null; }
+  if (!job.best) return null;
+  if (born.size > 50) born.clear();
+  born.set(key, { moves: job.best.map(Cube.invert).reverse(), proven: job.proven }); return born.get(key);
+}
+let genFor = null; // 視窗裡正在看的方塊
+async function openGen() {
+  if (animating) return; if (playing) { playing = false; drawPlayer(); }
+  const s = held(state), mine = genFor = { s }, ok = !s.includes('.') && Cube.check(s).ok, still = () => genFor === mine && $('genbox').open;
+  $('genface').textContent = Records.facelets(s); $('genmsg').textContent = ''; $('genmoves').hidden = true; $('gendemo').disabled = $('genbox').querySelector('[data-copy=genmoves]').disabled = true;
+  $('gennote').textContent = Cube.isSolved(s) ? '這是完成的方塊，不用轉。' : s.includes('.') ? '有灰色格的方塊沒有生成公式，要先填滿。' : !ok ? '這個方塊的顏色填得不對，轉不出來。' : '正在找…';
+  $('genbox').showModal(); if (!ok || Cube.isSolved(s)) return;
+  await new Promise(r => setTimeout(r, 30));
+  const g = await generate(s, 3000, still); if (!still()) return;
+  if (!g) { $('gennote').textContent = '這次沒找到，請關閉後再試一次。'; return; }
+  mine.moves = g.moves; $('genmoves').textContent = g.moves.join(' '); $('genmoves').hidden = false; $('gendemo').disabled = $('genbox').querySelector('[data-copy=genmoves]').disabled = false;
+  $('gennote').textContent = `從完成的方塊開始，拿成${Records.holdOf(s)}，照著轉就會變成這顆方塊。共 ${g.moves.length} 步，${g.proven ? '已證明是最短' : '不保證是最短'}。`;
+}
+document.querySelectorAll('[data-gen]').forEach(b => b.onclick = openGen);
+$('genclose').onclick = () => $('genbox').close();
+$('genbox').addEventListener('close', () => { genFor = null; });
+$('genbox').addEventListener('click', async e => {
+  const id = e.target.dataset.copy; if (!id) return; const el = $(id);
+  let ok = false; try { await navigator.clipboard.writeText(el.textContent); ok = true; } catch { getSelection().selectAllChildren(el); try { ok = document.execCommand('copy'); } catch { /* 只能請使用者自己複製 */ } }
+  $('genmsg').textContent = ok ? '已複製。' : '這裡不能自動複製，請選取文字後複製。';
+});
+// 換成完成的方塊，把公式放進「照公式轉」。標記會跟著公式回到原來的格子
+$('gendemo').onclick = () => {
+  const { s, moves } = genFor, back = moves.map(Cube.invert).reverse(); regripTo(s);
+  marks = Cube.apply(marks, back); state = Records.done(s); fillLog = []; $('genbox').close(); tab = ''; show('free'); scrollTo(0, 0);
+  fillSeq(`# 生成公式：從完成的方塊開始\n${moves.join(' ')}`); preview(); fileMsg('方塊已經換成完成的樣子。按「執行」就會轉成剛才那顆。'); save();
+};
+// 標記跟著方塊一起轉回原視角
+function regripTo(s) { if (state.join('') !== s.join('')) regrip(); }
+
 /* ── 步數最少：可以限定要轉哪些層。搜尋要好幾秒，切成小段執行，畫面不會停住 ── */
 const LAYER = { R: '右', U: '上', F: '前', L: '左', D: '下', B: '後', M: '左右中層', E: '上下中層', S: '前後中層', x: '往後翻', y: '往左轉', z: '往右倒' };
 const SETS = { '六個面': 'RUFLDB', 'R U F L': 'RUFL', 'R U F': 'RUF', 'R U': 'RU' };
@@ -569,7 +616,7 @@ function setLayers(s) {
 }
 function drawLayers() {
   $('allow').hidden = method !== 'short'; if (method !== 'short') return;
-  const row = (name, ls) => `<div class="pick" role="group" aria-label="${name}"><span>${name}</span>${[...ls].map(l => `<button data-l="${l}" aria-pressed="${layers.includes(l)}" aria-label="${l}，${LAYER[l]}"><b>${l}</b><small>${LAYER[l]}</small></button>`).join('')}</div>`;
+  const row = (name, ls) => `<div class="lays" role="group" aria-label="${name}"><span>${name}</span>${[...ls].map(l => `<button data-l="${l}" aria-pressed="${layers.includes(l)}" aria-label="${l}，${LAYER[l]}"><b>${l}</b><small>${LAYER[l]}</small></button>`).join('')}</div>`;
   $('allow').innerHTML = `<h3>可以轉哪些層</h3><div class="row">${Object.entries(SETS).map(([n, s]) => `<button data-set="${s}" aria-pressed="${layers === tidy(s)}">${n}</button>`).join('')}</div>${row('外層', 'RUFLDB')}${row('中層', 'MES')}${row('整顆', 'xyz')}<p class="goal">每一層轉 90 度或 180 度都算一步。整顆轉動不算步數。</p>`;
 }
 $('allow').onclick = e => {
@@ -965,7 +1012,7 @@ function openLibrary(saving) {
 }
 function openRecord(r, where) {
   opened = r; sample = false; playing = false; state = [...r.state]; marks = r.marks.slice(); hold = { top: state[4], front: state[22] }; // 連同存檔時的拿法一起還原
-  freeLog = []; fillLog = []; if (r.steps.length) method = r.method; if (r.short) { layers = r.short.layers; remember(r); }
+  freeLog = []; fillLog = []; if (r.steps.length) method = r.method; if (r.short) { layers = r.short.layers; remember(r); } if (r.generate && !born.has(r.state)) born.set(r.state, { moves: r.generate, proven: false });
   if (where === 'learn') teach(state, r.pos >= r.total ? 0 : r.pos, r.steps);
   tab = where; badCells = []; draw(); save(); $('library').close(); scrollTo(0, 0);
 }
@@ -973,8 +1020,8 @@ document.querySelectorAll('[data-lib]').forEach(b => b.onclick = () => openLibra
 $('libclose').onclick = () => $('library').close();
 $('saveform').onsubmit = async e => {
   e.preventDefault(); const now = current(); if (!now) return;
-  const rec = Records.make({ ...now, name: $('savename').value.trim() || `方塊 ${when(Date.now())}` });
-  $('savego').disabled = true; libMsg('儲存中…');
+  const name = $('savename').value.trim() || `方塊 ${when(Date.now())}`; $('savego').disabled = true; libMsg('儲存中…');
+  const rec = Records.make({ ...now, name, generate: (await generate([...now.state], 1500))?.moves });
   try { const place = await put(rec); opened = Records.read(rec); sample = false; libMsg(`「${rec.name}」${place}${rec.total ? '，包含完整解法' : ''}。`); if (tab === 'learn') drawLearn(); save(); }
   catch (err) { libMsg(err.message, true); }
   drawLibrary();
@@ -984,6 +1031,7 @@ $('saves').onclick = async e => {
   const r = allSaves().find(x => x.id === id); if (!r) return;
   if (act === 'learn' || act === 'fill') return openRecord(r, act);
   if (act === 'file') {
+    if (!r.generate && r.total) { libMsg('正在找生成公式…'); r.generate = (await generate([...r.state], 1500))?.moves; } // 舊存檔沒有，存成檔案前補上
     const text = JSON.stringify(Records.make(r), null, 1), filename = `${r.name.replace(/[\\/:*?"<>|]/g, '-')}.json`;
     if (downloads) try { await downloads.save({ filename, data: text }); libMsg(`已把「${r.name}」存成檔案。`); } catch (err) { libMsg(err?.code === 'declined' ? '沒有存成檔案。' : '這裡不能存檔案，請改用電腦的瀏覽器開啟。', err?.code !== 'declined'); }
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }

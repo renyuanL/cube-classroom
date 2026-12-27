@@ -12,7 +12,7 @@ for (const l of ['RUFLDB', 'RU', 'MU', 'RUFM', 'RUx', 'MES', 'FBMyz', 'RUFLDBMES
   const layers = [...l], n = 1 + i, s = C.apply(C.apply(C.SOLVED, [pick(['x', 'y', 'z']), pick(['x2', "y'", 'z'])]), mix(layers, n)), r = O.solve(s, layers); check(s, layers, r); assert(r.proven); assert(r.length <= n);
 }
 // 完全打亂
-for (const l of ['RUFLDB', 'RUF', 'RU', 'RUFL', 'LDB', 'MU', 'RUFLDBMES', 'RUMxyz', 'ULDMES']) { const layers = [...l], s = C.apply(C.SOLVED, mix(layers, 60)), r = O.solve(s, layers, { limit: 1500 }); check(s, layers, r); assert(r.length <= 34, `${l} ${r.length}`); }
+for (const l of ['RUFLDB', 'RUF', 'RU', 'RUFL', 'LDB', 'MU', 'RUFLDBMES', 'RUMxyz', 'ULDMES']) { const layers = [...l], s = C.apply(C.SOLVED, mix(layers, 60)), r = O.start(s, layers, { limit: 8000 }); while (!r.done && !(r.best && r.spent > 1200)) r.step(50); check(s, layers, r); assert(r.length <= 34, `${l} ${r.length}`); }
 // 到不了的要說到不了
 const f = C.apply(C.SOLVED, ['F']); assert.equal(O.solve(f, ['R', 'U']).possible, false); assert(O.reachable(f, ['R', 'U', 'x'])); assert.equal(O.solve(f, []).possible, false); assert.equal(O.solve(f, ['x']).possible, false);
 assert.deepEqual(O.solve(C.apply(C.SOLVED, ['x', 'y']), ['R']).best, []);

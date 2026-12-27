@@ -31,4 +31,12 @@ for (const method of ['fast', 'full']) for (let i = 0; i < 20; i++) {
   const c = R.read({ ...f, solution: 'x' }); assert.equal(c.method, method); assert.equal(c.pos, 0); assert(c.steps.length);
 }
 assert.equal(R.read(good).method, 'basic'); assert.equal(R.read({ ...good, method: 'x' }).method, 'basic');
+// 標準格式與生成公式
+for (let i = 0; i < 50; i++) {
+  const top = C.FACES[i % 6], front = [...C.FACES].find(f => f !== top && C.FACES[(C.FACES.indexOf(top) + 3) % 6] !== f), m = C.scramble(), s = C.apply(C.orient(C.SOLVED, top, front), m);
+  assert.equal(R.facelets(s), C.apply(C.SOLVED, m).join('')); // 和拿法無關，只看怎麼轉
+  const f = JSON.parse(JSON.stringify(R.make({ name: 'x', state: s, generate: m }))); assert.equal(f.facelets, R.facelets(s)); assert.deepEqual(R.read(f).generate, m);
+  assert.equal(R.read({ ...f, generate: { moves: 'R' } }).generate, null);
+}
+assert.equal(R.read(good).generate, null);
 console.log('存檔格式測試通過');

@@ -76,6 +76,7 @@
       <div class="row"><button id="fillundo">復原一步</button><button id="clear">全部清空</button><button id="full">填成完成狀態</button><button id="markclear">清除所有標記</button></div>
       <button data-go="free">拿去自由轉動</button>
       <button class="main" id="fillgo" data-go="learn">教我還原這個方塊</button>
+      <button data-gen>生成公式與標準格式</button>
       <div class="row"><button id="fillsave" data-lib="save">儲存這個方塊</button><button data-lib="open">開啟存檔</button></div>
     </div>
     <div id="p-learn" role="tabpanel" aria-labelledby="tab-learn">
@@ -84,7 +85,7 @@
       <div id="allow" hidden></div>
       <ol id="stages"></ol>
       <div id="lesson"></div>
-      <div class="row"><button data-lib="save">儲存方塊和解法</button><button data-lib="open">開啟存檔</button></div>
+      <div class="row"><button data-lib="save">儲存方塊和解法</button><button data-lib="open">開啟存檔</button><button data-gen>生成公式與標準格式</button></div>
     </div>
   </section>
 </main>
@@ -100,6 +101,19 @@
   <p id="holdnow" role="status"></p>
   <div class="row"><button id="keepview">記住目前的觀看角度</button><button id="holdreset">恢復預設</button></div>
   <button class="main" id="holdok">完成</button>
+</dialog>
+<dialog id="genbox" aria-labelledby="gentitle">
+  <h2 id="gentitle">生成公式與標準格式</h2>
+  <h3>生成公式</h3>
+  <p id="gennote" role="status"></p>
+  <code id="genmoves"></code>
+  <div class="row"><button data-copy="genmoves">複製公式</button><button id="gendemo">從完成的方塊轉一次</button></div>
+  <h3>標準格式（54 格）</h3>
+  <p>順序是上、右、前、下、左、後。字母代表面，可以貼到 cube-solver 的「編輯 → 貼上 facelet」，或其他解題軟體。</p>
+  <code id="genface" class="long"></code>
+  <div class="row"><button data-copy="genface">複製標準格式</button></div>
+  <p id="genmsg" role="status"></p>
+  <button class="main" id="genclose">關閉</button>
 </dialog>
 <dialog id="library" aria-labelledby="libtitle">
   <h2 id="libtitle">我的存檔</h2>

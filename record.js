@@ -18,10 +18,17 @@ const Records = (() => {
   const plan = (state, method) => method === 'basic' ? L.solve(state) : S().solve(state, method === 'full'), stages = method => method === 'short' ? [{ name: '步數最少', goal: '照著轉就會還原' }] : method === 'basic' ? L.STAGES : S().PLANS[method];
   const total = steps => steps.reduce((n, s) => n + s.parts.reduce((k, p) => k + p.moves.length, 0), 0);
 
-  function make({ name, state, marks, steps, short, method = 'basic', pos = 0, savedAt = Date.now() }) {
+  // 標準格式：字母代表面，中心依序是 U R F D L B。這裡的 state 則是用字母代表顏色
+  const facelets = state => { const s = [...state], at = Object.fromEntries([...'URFDLB'].map((f, k) => [s[k * 9 + 4], f])); return s.map(c => at[c] || '.').join(''); };
+  // 生成公式：從同樣拿法的完成方塊開始，照著轉就會變成這個狀態
+  const done = state => C.orient(C.SOLVED, state[4], state[22]);
+  const generates = (state, moves) => C.apply(done(state), moves).join('') === [...state].join('');
+  const ZH = { U: '黃', R: '橘', F: '綠', D: '白', L: '紅', B: '藍' }, holdOf = s => `${ZH[s[4]]}上、${ZH[s[13]]}右、${ZH[s[22]]}前`;
+
+  function make({ name, state, marks, steps, short, generate, method = 'basic', pos = 0, savedAt = Date.now() }) {
     const list = steps || ([...state].includes('.') ? [] : plan([...state], method).steps);
     return {
-      kind: KIND, version: 1, name, savedAt, state: [...state].join(''), ...(marks?.some(Boolean) ? { marks: [...marks] } : {}), pos, total: total(list), ...(method === 'basic' ? {} : { method }), ...(method === 'short' ? { short: { layers: short.layers, least: short.least, proven: short.proven } } : {}),
+      kind: KIND, version: 1, name, savedAt, state: [...state].join(''), facelets: facelets(state), ...(generate?.length ? { generate: { hold: holdOf(state), moves: generate.join(' ') } } : {}), ...(marks?.some(Boolean) ? { marks: [...marks] } : {}), pos, total: total(list), ...(method === 'basic' ? {} : { method }), ...(method === 'short' ? { short: { layers: short.layers, least: short.least, proven: short.proven } } : {}),
       solution: list.map(s => ({ stage: s.stage, title: s.title, see: s.see, focus: s.focus, parts: s.parts.map(p => ({ label: p.label, moves: p.moves.join(' '), ...(p.to ? { to: p.to } : {}) })) })),
     };
   }
@@ -51,12 +58,13 @@ const Records = (() => {
         short = { layers, least: Number.isInteger(r.short.least) ? r.short.least : 0, proven: r.short.proven === true };
       }
     } catch { if (method === 'short') method = 'basic'; steps = plan(state, method).steps; kept = false; }
+    let generate = null; try { const g = C.parse(r.generate.moves); if (generates(state, g)) generate = g; } catch { /* 舊存檔沒有，或被改過：需要時重新找 */ }
     const n = total(steps);
     return {
       id: id(state, marks), marks, name: String(r.name || '未命名').slice(0, 40), savedAt: Number.isFinite(r.savedAt) ? r.savedAt : 0,
-      state: r.state, steps, method, short, total: n, pos: kept && Number.isInteger(r.pos) ? Math.max(0, Math.min(r.pos, n)) : 0,
+      state: r.state, steps, method, short, generate, total: n, pos: kept && Number.isInteger(r.pos) ? Math.max(0, Math.min(r.pos, n)) : 0,
     };
   }
-  return { id, make, read, cleanMarks, plan, stages, METHODS };
+  return { facelets, generates, done, holdOf, id, make, read, cleanMarks, plan, stages, METHODS };
 })();
 if (typeof module !== 'undefined') module.exports = Records;
