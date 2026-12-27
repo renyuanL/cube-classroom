@@ -10,9 +10,10 @@ for (let i = 0; i < 1000; i++) {
 }
 const good = R.make({ name: 'a', state: C.apply(C.SOLVED, "R U F'") });
 const gs = R.read(good).state; // 程式內部的順序
-assert.throws(() => R.read({})); assert.throws(() => R.read(null)); assert.throws(() => R.read({ ...good, state: 'U'.repeat(54) }));
-const twisted = [...good.state]; [twisted[8], twisted[9]] = [twisted[9], twisted[8]];
-assert.throws(() => R.read({ ...good, state: twisted.join('') }));
+assert.throws(() => R.read({})); assert.throws(() => R.read(null)); assert.throws(() => R.read({ ...good, facelets: 'U'.repeat(54) }));
+const twisted = [...good.facelets]; [twisted[8], twisted[9]] = [twisted[9], twisted[8]];
+assert.throws(() => R.read({ ...good, facelets: twisted.join('') }));
+for (const hold of [undefined, '', '右上前=紅黃', '右上前=紅黃黃', '右上前=紅黃綠', '右上前=紅橘藍']) assert.throws(() => R.read({ ...good, hold })); // 不存在的拿法
 for (const solution of [undefined, [], [{ stage: 0, title: 'x', see: 'x', focus: [], parts: [{ label: '', moves: 'R' }] }], 'x']) { // 壞掉的解法要重算
   const r = R.read({ ...good, solution, pos: 5 }); assert.deepEqual(r.steps, L.solve([...gs]).steps); assert.equal(r.pos, 0);
 }
@@ -24,7 +25,7 @@ assert.equal(R.id(part, marks), R.id(C.apply(part, ['x', 'y']), C.apply(marks, [
 assert.equal(R.id(gs, Array(54).fill('')), C.orient([...gs], 'U', 'F').join('')); // 沒有標記的舊存檔代號不變
 assert(!/[^\w-]/.test(R.id(part, marks)));
 assert.deepEqual(R.read({ ...good, marks: 'x' }).marks, Array(54).fill('')); assert.equal(R.read({ ...good, marks: Array(54).fill('<b>12345') }).marks[0], '<b>1');
-assert.throws(() => R.read({ ...good, state: '.'.repeat(54) }));
+assert.throws(() => R.read({ ...good, facelets: '.'.repeat(54) }));
 // 進階解法：連同對位的位置一起存，讀回來一樣；解法壞了就用同一種解法重算
 for (const method of ['fast', 'full']) for (let i = 0; i < 20; i++) {
   const s = C.apply(C.SOLVED, C.scramble()), { steps } = R.plan(s, method), f = JSON.parse(JSON.stringify(R.make({ name: 'x', state: s, steps, method, pos: 9 }))), b = R.read(f);
@@ -36,9 +37,12 @@ assert.equal(R.read(good).method, 'basic'); assert.equal(R.read({ ...good, metho
 for (let i = 0; i < 50; i++) {
   const top = C.FACES[i % 6], front = [...C.FACES].find(f => f !== top && C.FACES[(C.FACES.indexOf(top) + 3) % 6] !== f), m = C.scramble(), s = C.apply(C.orient(C.SOLVED, top, front), m);
   assert.equal(R.facelets(s), C.apply(C.SOLVED, m).join('')); // 和拿法無關，只看怎麼轉
-  const f = JSON.parse(JSON.stringify(R.make({ name: 'x', state: s, generate: m }))); assert.equal(f.facelets_URFDLB, R.facelets(s)); assert.equal([4, 13, 22, 31, 40, 49].map(c => f.facelets[c]).join(''), 'RUFLDB');
-  const { order, ...old } = { ...f, state: s.join('') }; assert.equal(R.read(old).state, s.join('')); assert.equal(R.read(f).state, s.join('')); // 舊順序的存檔照常可讀 assert.deepEqual(R.read(f).generate, m);
-  assert.equal(R.read({ ...f, generate: { moves: 'R' } }).generate, null);
+  const f = JSON.parse(JSON.stringify(R.make({ name: 'x', state: s, generate: m }))), b = R.read(f); assert.equal([4, 13, 22, 31, 40, 49].map(c => f.facelets[c]).join(''), 'RUFLDB');
+  assert.equal(b.state, s.join('')); assert.deepEqual(b.generate, m); assert(!('state' in f)); assert.equal(f.hold, R.holdOf(s));
+  // 第 1、2 版存檔照常可讀
+  const { order, hold, facelets, ...rest } = f, generate = { hold, moves: f.generate };
+  for (const old of [{ ...rest, generate, state: s.join('') }, { ...rest, generate, order, facelets, facelets_URFDLB: 'x', state: R.reorder(s).join('') }]) { const o = R.read(old); assert.equal(o.state, s.join('')); assert.equal(o.id, b.id); assert.deepEqual(o.generate, m); }
+  assert.equal(R.read({ ...f, generate: 'R' }).generate, null);
 }
 assert.equal(R.read(good).generate, null);
 console.log('存檔格式測試通過');

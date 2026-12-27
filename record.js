@@ -21,26 +21,34 @@ const Records = (() => {
   // 程式內部的面順序是 U R F D L B。存檔和畫面改用 R U F L D B：前三個字母是右手座標 x、y、z 的正方向
   // 兩種順序只差 U 和 R 對調、D 和 L 對調，所以同一個函式可以換過去，也可以換回來
   const ORDER = 'RUFLDB', reorder = a => [...ORDER].flatMap(f => { const k = 'URFDLB'.indexOf(f) * 9; return [...a].slice(k, k + 9); });
-  // facelets：字母代表面。state 則是用字母代表顏色
+  // 程式內部的 state 用字母代表顏色；存檔的 facelets 用字母代表面，要搭配拿法才知道是什麼顏色
   const facelets = state => { const s = [...state], at = Object.fromEntries([...'URFDLB'].map((f, k) => [s[k * 9 + 4], f])); return s.map(c => at[c] || '.').join(''); };
   // 生成公式：從同樣拿法的完成方塊開始，照著轉就會變成這個狀態
   const done = state => C.orient(C.SOLVED, state[4], state[22]);
   const generates = (state, moves) => C.apply(done(state), moves).join('') === [...state].join('');
   const ZH = { U: '黃', R: '橘', F: '綠', D: '白', L: '紅', B: '藍' }, holdOf = s => `右上前=${ZH[s[13]]}${ZH[s[4]]}${ZH[s[22]]}`;
+  // 從 facelets 和拿法找回每一格的顏色；拿法不可能存在（例如左右相反）就丟出錯誤
+  function colours(facelets, hold) {
+    const m = /^右上前=([黃橘綠白紅藍])([黃橘綠白紅藍])([黃橘綠白紅藍])$/.exec(String(hold).replace(/\s/g, '')); if (!m) throw 0;
+    const [r, u, f] = m.slice(1).map(z => [...'URFDLB'].find(c => ZH[c] === z)), whole = C.orient(C.SOLVED, u, f); if (whole[13] !== r) throw 0;
+    const s = reorder(facelets); if ([...'URFDLB'].some((c, k) => s[k * 9 + 4] !== c)) throw 0;
+    return s.map(c => c === '.' ? c : whole['URFDLB'.indexOf(c) * 9 + 4]);
+  }
 
   function make({ name, state, marks, steps, short, generate, method = 'basic', pos = 0, savedAt = Date.now() }) {
     const list = steps || ([...state].includes('.') ? [] : plan([...state], method).steps);
     return {
-      kind: KIND, version: 2, name, savedAt, order: ORDER, state: reorder(state).join(''), facelets: reorder(facelets(state)).join(''), facelets_URFDLB: facelets(state), ...(generate?.length ? { generate: { hold: holdOf(state), moves: generate.join(' ') } } : {}), ...(marks?.some(Boolean) ? { marks: reorder(marks) } : {}), pos, total: total(list), ...(method === 'basic' ? {} : { method }), ...(method === 'short' ? { short: { layers: short.layers, least: short.least, proven: short.proven } } : {}),
+      kind: KIND, version: 3, name, savedAt, order: ORDER, hold: holdOf(state), facelets: reorder(facelets(state)).join(''), ...(generate?.length ? { generate: generate.join(' ') } : {}), ...(marks?.some(Boolean) ? { marks: reorder(marks) } : {}), pos, total: total(list), ...(method === 'basic' ? {} : { method }), ...(method === 'short' ? { short: { layers: short.layers, least: short.least, proven: short.proven } } : {}),
       solution: list.map(s => ({ stage: s.stage, title: s.title, see: s.see, focus: s.focus, parts: s.parts.map(p => ({ label: p.label, moves: p.moves.join(' '), ...(p.to ? { to: p.to } : {}) })) })),
     };
   }
 
   // 讀回存檔並驗證。狀態不合法就丟出錯誤；解法不能真的還原時重新計算。
   function read(r) {
-    if (r?.kind !== KIND || typeof r.state !== 'string' || !/^[URFDLB.]{54}$/.test(r.state)) throw new Error('這不是魔術方塊教室的存檔。');
-    // 舊存檔沒有 order，順序是 U R F D L B
-    const turn = r.order === ORDER ? reorder : a => [...a], state = turn(r.state);
+    const old = typeof r?.state === 'string', cells = old ? r.state : r?.facelets; // 第 1、2 版存的是 state（顏色），第 3 版改存 facelets（面）和拿法
+    if (r?.kind !== KIND || typeof cells !== 'string' || !/^[URFDLB.]{54}$/.test(cells)) throw new Error('這不是魔術方塊教室的存檔。');
+    const turn = old && r.order !== ORDER ? a => [...a] : reorder; // 第 1 版沒有 order，順序是 U R F D L B
+    let state; try { state = old ? turn(cells) : colours(cells, r.hold); } catch { throw new Error('存檔裡的拿法或中心不對，檔案可能被改過。'); }
     const marks = turn(cleanMarks(r.marks)), blank = state.includes('.');
     let ok = false; try { C.turnsTo(state, 'U', 'F'); ok = blank || C.check(state).ok; } catch { /* 中心顏色不對 */ }
     if (!ok) throw new Error('存檔裡的方塊狀態不能還原，檔案可能被改過。');
@@ -62,7 +70,7 @@ const Records = (() => {
         short = { layers, least: Number.isInteger(r.short.least) ? r.short.least : 0, proven: r.short.proven === true };
       }
     } catch { if (method === 'short') method = 'basic'; steps = plan(state, method).steps; kept = false; }
-    let generate = null; try { const g = C.parse(r.generate.moves); if (generates(state, g)) generate = g; } catch { /* 舊存檔沒有，或被改過：需要時重新找 */ }
+    let generate = null; try { const g = C.parse(r.generate.moves ?? r.generate); if (generates(state, g)) generate = g; } catch { /* 舊存檔沒有，或被改過：需要時重新找 */ }
     const n = total(steps);
     return {
       id: id(state, marks), marks, name: String(r.name || '未命名').slice(0, 40), savedAt: Number.isFinite(r.savedAt) ? r.savedAt : 0,

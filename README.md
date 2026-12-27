@@ -54,9 +54,10 @@ npm test
 
 ## 存檔格式（.json）
 
-- `order`：面的順序，`RUFLDB`。`state`、`facelets`、`marks` 都照這個順序，每面 9 格，從左到右、從上到下。沒有這個欄位的是舊存檔，順序是 U R F D L B，一樣可以讀。
-- `state`：每一格的顏色。U 黃、R 橘、F 綠、D 白、L 紅、B 藍，`.` 是灰色格。
-- `facelets`：每一格屬於哪一面，中心依序是 R U F L D B。
-- `facelets_URFDLB`：同樣的內容，改成其他解題軟體常用的順序。
-- `generate`：生成公式。`hold` 是開始時的拿法，`moves` 是步驟。
-- `solution`：還原的步驟。
+- `order`：面的順序，`RUFLDB`。`facelets` 和 `marks` 都照這個順序，每面 9 格，從左到右、從上到下。
+- `hold`：拿法，例如「右上前=紅黃藍」，表示 R 是紅、U 是黃、F 是藍。
+- `facelets`：每一格屬於哪一面，中心依序是 R U F L D B，`.` 是灰色格。搭配 `hold` 就知道每一格的顏色。
+- `generate`：生成公式。從同樣拿法的完成方塊開始，照著轉就會變成這顆。
+- `solution`：還原的步驟。`focus` 是這一步要找的塊，用固定的顏色代號：U 黃、R 橘、F 綠、D 白、L 紅、B 藍。
+
+較舊的存檔用 `state` 記錄每一格的顏色（代號同 `focus`），一樣可以讀。沒有 `order` 的，面的順序是 U R F D L B。
