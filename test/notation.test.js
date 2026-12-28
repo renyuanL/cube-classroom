@@ -23,8 +23,14 @@ bad("R\n'''\nU", /第 2 行.*沒有關上/); bad("'''\n\n'''\nR\nQ", /第 4 行/
 // 口訣
 const L = require('../solver.js'), K = require('../course.js');
 for (const c of K.LEVELS.find(l => l.kind === 'review').cases) { assert.deepEqual(C.expand(c.chant), C.expand(c.alg), c.id); assert(!/§\)?(\^\d)?\s*\(?[去回勾壓]/.test(c.chant.replace(/左F?(\([^)]*\)|[去回勾壓])/g, '§')), `${c.id}：左的後面要寫出右`); }
-is('去 勾 回 左勾', S); is('去勾回左勾', S); is('右(去 勾 回) 左勾', S); is('左(去勾回)勾', "L' U' L U"); is('右F(去 勾 回)', "F U F'"); is('左F(去 勾 回)', "F' U' F"); is('右r(去勾回)', "r U r'"); is('左F去 去', "F' R"); is('左 F (去 右(勾 去) 回)', "F' U R F"); is('勾 勾', 'U2'); is('左(回回)', 'L2'); is('勾勾勾', 'U2 U'); is('左勾勾', 'U2'); is('左勾 勾', "U' U"); is('勾2', 'U2'); is('去^3', 'R R R'); is('去 (去勾)²', 'R R U R U'); is("(去勾)^(-1)", "U' R'"); is('左(勾 去)^2', "U' L' U' L'"); is('壓 去勾回 左(勾壓)', L.ALG.cross.replace(/[()]/g, ''));
+is('去 勾 回 左勾', S); is('去勾回左勾', S); is('右(去 勾 回) 左勾', S); is('左(去勾回)勾', "L' U' L U"); is('右F(去 勾 回)', "F U F'"); is('左F(去 勾 回)', "F' U' F"); is('右r(去勾回)', "r U r'"); is('左F去 去', "F' R"); is('左 F (去 右(勾 去) 回)', "F' U' F' F"); is('左F(去 左勾)', "F' U"); is('勾 勾', 'U2'); is('左(回回)', 'L2'); is('勾勾勾', 'U2 U'); is('左勾勾', 'U2'); is('左勾 勾', "U' U"); is('勾2', 'U2'); is('去^3', 'R R R'); is('去 (去勾)²', 'R R U R U'); is("(去勾)^(-1)", "U' R'"); is('左(勾 去)^2', "U' L' U' L'"); is('壓 去勾回 左(勾壓)', L.ALG.cross.replace(/[()]/g, ''));
 is("去勾回 = R U R'\n去勾回 去勾回-", "R U R' R U' R'"); is("去勾回 = R U R'\n左(去勾回)", "L' U' L"); is('右組 = 勾去勾回\n右組', "U R U R'"); is('去 R 左勾 y', "R R U' y");
+// 左像負號：負負得正、分配進括號，等於整段左右鏡像
+is('左(去 勾 回 左勾)', "L' U' L U"); is('左(左勾)', 'U'); is('左左勾', 'U'); is('左 左 左 去', "L'"); is('右(左勾)', "U'"); is('左(右勾)', "U'"); is('右(右勾)', 'U'); is("左(R U R')", "L' U' L"); is('左(左(R U2 F))', 'R U2 F'); is('左(左F(去 勾 回))', "F U F'"); is("左(r M E S x y z')", "l' M E' S' x y' z"); is("A = R U R'\n左(A) 左 A^2", "L' U' L L' U' L L' U' L"); is('左(勾勾 回)^2', 'U2 L U2 L');
+{ const id = [...Array(54).keys()], flip = { R: 'L', L: 'R' }, at = new Map(C.STICKERS.map((s, i) => [s.pos.join() + s.face, i])), r = C.STICKERS.map(s => at.get([-s.pos[0] || 0, s.pos[1], s.pos[2]].join() + (flip[s.face] || s.face)));
+  for (let k = 0; k < 200; k++) { const m = [...C.scramble(6), 'M', "E'", 'S', 'r', "l'", 'u', 'x', "y'", 'z'].sort(() => Math.random() - .5).join(' '), a = C.apply(id, C.expand(m)); assert.deepEqual(C.apply(id, C.expand(`左(${m})`)), id.map(i => r[a[r[i]]]), m); assert.deepEqual(C.expand(`左(左(${m}))`), C.expand(m)); } }
+assert(C.isSolved(C.apply(C.SOLVED, C.expand(`左(${L.ALG.edges}) ${L.ALG.edges}`)))); // 左手版的上3邊抵消上3邊
+bad('左F(R)', /只能用/); bad('A = R\n左F(A)', /只能用/);
 bad('右', /後面要接/); bad('左 R', /後面要接/); bad('左(勾', /沒有關上/); bad('左()', /沒有轉法/); bad('去推回', /還沒有定義/);
 // 寬轉和中層轉
 for (const [a, b] of [['r', "L x"], ['l', "R x'"], ['u', 'D y'], ['d', "U y'"], ['f', 'B z'], ['b', "F z'"], ['M', "R L' x'"], ['E', "U D' y'"], ['S', "F' B z"], ['r2 M2', 'R2'], ["r M", 'R']]) assert.equal(C.apply(C.SOLVED, C.expand(`F2 L ${a}`)).join(''), C.apply(C.SOLVED, C.expand(`F2 L ${b}`)).join(''), a);

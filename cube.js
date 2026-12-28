@@ -59,8 +59,10 @@ const Cube = (() => {
   const flip = m => invert(m);
   // vars：目前已定義的名稱 → 轉法陣列。名稱優先於轉法。
   // 口訣（呂仁園設計）：右、左是手。右手的去、勾、壓都是順時針，左手的都是逆時針；「回」把「去」轉回來。
-  // 平常右手握 R、左手握 L；握別層時在手的後面加註，例如 左F(勾 去 勾 回)。手只管緊接的一個字或一個括號，沒寫就是右手。
-  const CHANT = '去回勾壓', HAND = { 右: { left: false, grip: 'R' }, 左: { left: true, grip: 'L' } };
+  // 平常右手握 R、左手握 L；握別層時在手的後面加註，例如 左F(勾 去 勾 回)。手只管緊接的一個字、名稱或括號，沒寫就是右手。
+  // 「左」等於整段左右鏡像，像負號一樣負負得正：左(左勾) = 勾，左(R U R') = L' U' L；「右」不改變內容。
+  const CHANT = '去回勾壓', RIGHT = { left: false, grip: 'R' }, SWAP = { R: 'L', L: 'R', r: 'l', l: 'r' };
+  const mirror = m => { const f = SWAP[m[0]] || m[0]; return m[1] === '2' || f === 'x' || f === 'M' ? f + m.slice(1) : m[1] ? f : f + "'"; }; // x 和 M 照鏡子方向不變
   const spoken = (c, hand) => (c === '勾' ? 'U' : c === '壓' ? 'F' : hand.grip) + ((c === '回') !== hand.left ? "'" : '');
   function sequence(t, vars) {
     let i = 0;
@@ -92,7 +94,17 @@ const Cube = (() => {
       if (t[i] === c && !/^\s*['^\d-]/.test(t.slice(i + 1))) { i++; m = m[0] + '2'; } else { i = from; if (t[i] === '2' && !/\d/.test(t[i + 1] || '')) { m = m[0] + '2'; i++; } }
       repeat([m], power(), out);
     }
-    function list(depth, hand = HAND.右) {
+    // 手後面的那一段：一個字、一個名稱、一個括號，或再接一隻手（左左勾）
+    function one(c, hand, depth) {
+      const out = []; space();
+      if (t[i] === '(') { i++; const body = list(depth + 1, hand); if (t[i] !== ')') throw new Error('有一個左括號「(」沒有關上。'); if (!body.length) throw new Error('括號裡面沒有轉法。'); i++; repeat(body, power(), out); return out; }
+      const word = /[\p{L}_][\p{L}\p{N}_]*/uy; word.lastIndex = i; const name = word.exec(t)?.[0];
+      if (name && !hand.held && vars.has(name)) { i += name.length; repeat(vars.get(name), power(), out); return out; }
+      if (t[i] === '右' || t[i] === '左') { const from = t[i++], left = from === '左', now = hand.held ? { ...hand, left: hand.left !== left } : hand, body = one(from, now, depth); return left && !hand.held ? body.map(mirror) : body; }
+      if (t[i] && CHANT.includes(t[i])) { chant(hand, out, true); return out; }
+      throw new Error(`「${c}」後面要接 去、回、勾、壓，或一個括號，例如 ${c}勾、${c}(勾 去 勾 回)、${c}F(去 勾 回)。`);
+    }
+    function list(depth, hand = RIGHT) {
       const out = [];
       for (space(); i < t.length; space()) {
         const c = t[i];
@@ -108,7 +120,8 @@ const Cube = (() => {
         // 名稱：盡量往後讀完整個字；不是已定義的名稱，才一個字母一個字母當轉法
         const word = /[\p{L}_][\p{L}\p{N}_]*/uy; word.lastIndex = i - 1;
         const name = word.exec(t)?.[0];
-        if (name && vars.has(name) && !(hand !== HAND.右 && /^[去回勾壓]+$/.test(name))) { // 指定了手，就照口訣唸
+        if (name && vars.has(name) && !(hand.held && /^[去回勾壓]+$/.test(name))) { // 加註了層，就照口訣唸
+          if (hand.held) throw new Error(`加註層名的括號裡只能用 去、回、勾、壓，不能放 ${name}。`);
           i += name.length - 1;
           if (t[i] === "'") throw new Error(`${name} 是你取的名稱，不能直接寫 ${name}'。每步反向請寫 (${name})'，整段倒著做請寫 ${name}^(-1)。`);
           repeat(vars.get(name), power(), out); continue;
@@ -117,15 +130,15 @@ const Cube = (() => {
         if (base) throw new Error(`${base} 是你取的名稱，不能寫成 ${name}。重複請寫 ${base}^${name.slice(base.length)}。`);
         if (name && !/^[URFDLBMSErludfbxyz\d右左去回勾壓]+$/.test(name)) throw new Error(name.length > 1 || !/[A-Za-z]/.test(name) ? `「${name}」還沒有定義。請在前面加一行，例如 ${name} = R U R' U'。` : `看不懂「${name}」。可用的代號是 U R F D L B、M S E、小寫的 r l u d f b 和 x y z，或先寫 ${name} = … 來定義它。`);
         if (CHANT.includes(c)) { if (vars.has(c)) throw new Error(`${c} 是你取的名稱，和其他字之間請用空白分開：${name}。`); i--; chant(hand, out); continue; }
-        if (HAND[c]) {
-          const grip = /^\s*([URFDLBMSErludfb])(?=\s*[去回勾壓(])/.exec(t.slice(i)), now = { ...HAND[c], ...(grip ? { grip: grip[1] } : {}) }; if (grip) i += grip[0].length;
-          space();
-          if (t[i] === '(') { i++; const body = list(depth + 1, now); if (t[i] !== ')') throw new Error('有一個左括號「(」沒有關上。'); if (!body.length) throw new Error('括號裡面沒有轉法。'); i++; repeat(body, power(), out); }
-          else if (t[i] && CHANT.includes(t[i])) chant(now, out, true);
-          else throw new Error(`「${c}」後面要接 去、回、勾、壓，或一個括號，例如 ${c}勾、${c}(勾 去 勾 回)、${c}F(去 勾 回)。`);
+        if (c === '右' || c === '左') {
+          const grip = /^\s*([URFDLBMSErludfb])(?=\s*[右左去回勾壓(])/.exec(t.slice(i)), left = c === '左'; if (grip) i += grip[0].length;
+          // 加註了層（或已經在加註的括號裡）：直接換方向。沒加註：照右手讀，再整段左右鏡像
+          const held = grip || hand.held, now = held ? { left: hand.left !== left, grip: grip ? grip[1] : hand.grip, held: true } : RIGHT, body = one(c, now, depth);
+          for (const m of left && !held ? body.map(mirror) : body) out.push(m);
           continue;
         }
         if (/[URFDLBMSErludfbxyz]/.test(c)) {
+          if (hand.held) throw new Error(`加註層名的括號裡只能用 去、回、勾、壓，不能放 ${c}。`);
           if (vars.has(c)) throw new Error(`${c} 是你取的名稱，和其他代號之間請用空白分開：${name}。`);
           let base = c; if (t[i] === '2' && !/\d/.test(t[i + 1] || '')) { base += '2'; i++; } // R2 是一步，不是做兩次 R
           else if (/[\d-]/.test(t[i] || '')) throw new Error(`看不懂「${c}${t[i]}」。單步要重複或取逆，請寫 ${c}^3 或 ${c}'。`);
