@@ -792,7 +792,7 @@ let track = 'course';
 const stash = () => { stopClock(); if (drill) drill.broken = true; TRACKS[track].drill = drill; TRACKS[track].examples = examples; };
 function enter(t) { track = t; LEVELS = TRACKS[t].levels; course = TRACKS[t].at; drill = TRACKS[t].drill || null; examples = TRACKS[t].examples || []; shown = []; }
 // 出題、提示和過關條件：加速課程有自己的一套
-const example = i => level().speed ? Speed.make(level(), level().cases[i], front()) : Course.make(level().cases[i].stage ?? level().stage, level().cases[i].test, front());
+const exampleOf = (lv, c) => lv.speed ? Speed.make(lv, c, front()) : Course.make(c.stage ?? lv.stage, c.test, front()), example = i => exampleOf(level(), level().cases[i]);
 // 正在做的是哪一段；總複習每條公式各屬於不同段
 const stageNow = () => level().stage ?? level().cases?.[course.mode === 'drill' ? drill?.one : Math.max(course.pick, 0)]?.stage;
 const library = () => level().kind === 'lib' || level().kind === 'review'; // 可以標記「記住了」、從很多種裡隨機出題的關卡
@@ -1024,15 +1024,42 @@ function gridHTML(lv) {
     <table class="nine"><thead><tr><th>相差</th>${['同色', '異色', '白色'].map(t => `<th>${t}</th>`).join('')}</tr></thead><tbody>${[1, 3, 5].map(d => `<tr><th>${d}</th>${['同色', '異色', '白色'].map(t => cell(t, d)).join('')}</tr>`).join('')}</tbody></table>`;
 }
 const thumb = i => { if (level().pair) return pairThumb(i); const v = level().view || (level().set === 'f2l' && 'iso'); return !v ? '' : v === 'iso' ? isoView(ready(examples[i])) : topView(ready(examples[i]), v === 'top'); };
-const ready = ex => { const p = ex.steps[0].parts, n = level().speed ? p.findIndex(q => !/^(轉 U 擺好|把空位)/.test(q.label)) : p.length - 1; return Cube.apply(ex.state, p.slice(0, n).flatMap(q => q.moves)); }; // 擺好、還沒做公式
+const ready = (ex, lv = level()) => { const p = ex.steps[0].parts, n = lv.speed ? p.findIndex(q => !/^(轉 U 擺好|把空位)/.test(q.label)) : p.length - 1; return Cube.apply(ex.state, p.slice(0, n).flatMap(q => q.moves)); }; // 擺好、還沒做公式
 // 中層邊塊：左右插的組成，以及「看朝上的顏色」判斷表
 const insertHTML = () => `<div class="alg pairs"><b>右組</b><code>U R U R'</code><b>左組</b><code>U' F' U' F</code><b>右插</b><span>右組，再左組</span><b>左插</b><span>左組，再右組</span></div>
   <p>兩條公式用的是同樣兩組動作，只是順序對調，記住一條就會另一條。</p>
   <h3>看朝上的顏色</h3><p class="goal">數字是 3D 方塊上的位置號碼，2 就是要放進去的位置。後四欄是做公式前先轉的 U。</p>
   <div class="scroll"><table class="insert"><thead><tr><th>朝上的顏色</th><th>公式</th><th>在 10<small>前</small></th><th>在 4<small>右</small></th><th>在 6<small>後</small></th><th>在 8<small>左</small></th></tr></thead><tbody>
   <tr><th>和右面同色</th><td><b>右插</b></td><td>直接做</td><td>U</td><td>U2</td><td>U'</td></tr><tr><th>和前面同色</th><td><b>左插</b></td><td>U'</td><td>直接做</td><td>U</td><td>U2</td></tr></tbody></table></div>`;
+/* ── 列印講義 ── claude.ai 的網頁不能叫出列印視窗，所以改成下載一份講義網頁，打開後再列印；直接開檔案時就開新分頁 */
+const handoutView = {
+  say, color: COLOR, get hold() { return holdText(clean()); }, shot: lv => shotHTML(lv.stage, lv.picture),
+  thumb(lv, c) { // 每次重新出一個例子，和畫面上的例子無關
+    const ex = exampleOf(lv, c), s = ready(ex, lv), piece = ex.steps[0].focus?.[0], v = c.view || lv.view;
+    if (lv.pair) { const at = digits(s, pairOf(s)); return c.diff ? topView(s, false, at) : isoView(s, at); }
+    if (v && v !== 'iso') return topView(s, v === 'top');
+    return isoView(s, null, lv.speed ? undefined : [piece]);
+  },
+};
+$('printparts').insertAdjacentHTML('beforeend', Handout.PARTS.map(p => `<label><input type="checkbox" value="${p.id}"><span>${p.name}<small>${p.note}</small></span></label>`).join(''));
+const printMsg = (t, bad) => { $('printmsg').textContent = t; $('printmsg').className = bad ? 'bad' : 'goal'; }, printParts = () => [...$('printparts').querySelectorAll(':checked')].map(e => e.value);
+const canPrint = () => !!downloads || !window.claude?.use;
+function drawPrint() { $('printgo').textContent = window.claude?.use ? '下載講義' : '開啟講義'; $('printgo').disabled = !canPrint() || !printParts().length; if (!canPrint()) printMsg('這裡不能下載自選的講義，請用下面做好的 PDF。'); }
+document.querySelector('[data-print]').onclick = () => {
+  if (animating) return; playing = false; draw(); printMsg('');
+  const want = level().speed ? ['speed'] : ['new', 'review']; $('printparts').querySelectorAll('input').forEach(e => { e.checked = want.includes(e.value); });
+  drawPrint(); $('printbox').showModal();
+};
+$('printbox').onchange = () => { printMsg(''); drawPrint(); };
+$('printclose').onclick = () => $('printbox').close();
+$('printgo').onclick = async () => {
+  const on = id => $(id).checked, html = Handout.build({ parts: printParts(), chant: on('pr-chant'), left: on('pr-left'), letters: on('pr-letters'), blank: on('pr-blank') }, handoutView);
+  if (!downloads) { const w = window.open(''); if (!w) return printMsg('瀏覽器擋住了新分頁，請允許這個網頁開新視窗，再按一次。', true); w.document.write(html); w.document.close(); return printMsg('講義已經在新分頁打開，按上面的「列印」。'); }
+  try { await downloads.save({ filename: '魔術方塊講義.html', data: html }); printMsg('已下載「魔術方塊講義.html」。用瀏覽器打開，再按上面的「列印」。'); }
+  catch (err) { printMsg(err?.code === 'declined' ? '沒有下載。' : err?.code === 'rate_limited' ? '剛才的下載還沒結束，請稍等再試一次。' : '這裡不能下載自選的講義，請用下面做好的 PDF。', err?.code !== 'declined'); }
+};
 function drawCourse() {
-  $('lesson').innerHTML = ''; // 兩頁共用「下一步」的說明列
+  $('printrow').hidden = course.mode === 'drill'; $('lesson').innerHTML = ''; // 兩頁共用「下一步」的說明列
   const lv = level(), n = course.level, key = lv.key;
   $('levels').innerHTML = LEVELS.map((l, i) => `<li><button data-l="${i}" class="${course.done.includes(i) ? 'done' : ''}" ${i === n ? 'aria-current="step"' : ''}><small>${course.done.includes(i) ? '✓' : i + 1}</small>${l.name}</button></li>`).join('');
   { const box = $('levels'), cur = box.querySelector('[aria-current]').parentNode; box.scrollLeft = cur.offsetLeft - box.offsetLeft - 16; }
@@ -1262,7 +1289,7 @@ $('file').onchange = async e => {
 };
 async function connect() {
   const use = n => Promise.resolve(window.claude?.use?.(n)).catch(() => null);
-  use('downloads').then(d => { downloads = d; if ($('library').open) drawLibrary(); });
+  use('downloads').then(d => { downloads = d; if ($('library').open) drawLibrary(); if ($('printbox').open) { printMsg(''); drawPrint(); } });
   const [db, user] = await Promise.all([use('db'), use('user')]), uid = db && await user?.id();
   const off = () => { cloudNote = 'off'; if ($('library').open) drawLibrary(); };
   if (!uid) return off();
