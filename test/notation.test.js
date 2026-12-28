@@ -22,7 +22,7 @@ is("'''\nR U = ( 不執行\n# 也不執行\n'''\nF", 'F'); is("R ''' 說明 ''' 
 bad("R\n'''\nU", /第 2 行.*沒有關上/); bad("'''\n\n'''\nR\nQ", /第 4 行/);
 // 口訣
 const L = require('../solver.js'), K = require('../course.js');
-for (const c of K.LEVELS.find(l => l.kind === 'review').cases) assert.deepEqual(C.expand(c.chant), C.expand(c.alg), c.id);
+for (const c of K.LEVELS.find(l => l.kind === 'review').cases) { assert.deepEqual(C.expand(c.chant), C.expand(c.alg), c.id); assert(!/§\)?(\^\d)?\s*\(?[去回勾壓]/.test(c.chant.replace(/左F?(\([^)]*\)|[去回勾壓])/g, '§')), `${c.id}：左的後面要寫出右`); }
 is('去 勾 回 左勾', S); is('去勾回左勾', S); is('右(去 勾 回) 左勾', S); is('左(去勾回)勾', "L' U' L U"); is('右F(去 勾 回)', "F U F'"); is('左F(去 勾 回)', "F' U' F"); is('右r(去勾回)', "r U r'"); is('左F去 去', "F' R"); is('左 F (去 右(勾 去) 回)', "F' U R F"); is('勾 勾', 'U2'); is('左(回回)', 'L2'); is('勾勾勾', 'U2 U'); is('左勾勾', 'U2'); is('左勾 勾', "U' U"); is('勾2', 'U2'); is('去^3', 'R R R'); is('去 (去勾)²', 'R R U R U'); is("(去勾)^(-1)", "U' R'"); is('左(勾 去)^2', "U' L' U' L'"); is('壓 去勾回 左(勾壓)', L.ALG.cross.replace(/[()]/g, ''));
 is("去勾回 = R U R'\n去勾回 去勾回-", "R U R' R U' R'"); is("去勾回 = R U R'\n左(去勾回)", "L' U' L"); is('右組 = 勾去勾回\n右組', "U R U R'"); is('去 R 左勾 y', "R R U' y");
 bad('右', /後面要接/); bad('左 R', /後面要接/); bad('左(勾', /沒有關上/); bad('左()', /沒有轉法/); bad('去推回', /還沒有定義/);

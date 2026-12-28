@@ -907,7 +907,7 @@ function cardsHTML() {
 let veiled = false, chanting = true; const peeked = new Set(); // chanting：顯示口訣
 const CHANT_HELP = `<details class="chant"><summary>口訣怎麼唸</summary><div><p>「右、左」是手，沒寫就是右手。平常右手握右層 R，左手握左層 L。右手的去、勾、壓都是順時針，左手的都是逆時針，「回」就是把「去」轉回來。</p>
   <div class="scroll"><table class="insert"><thead><tr><th>手</th>${[...'去回勾壓'].map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${['右', '左', '左F', '右F'].map(h => `<tr><th>${h}</th>${[...'去回勾壓'].map(c => `<td>${h[1] && c === '壓' ? '' : Cube.expand(h + c)[0]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-  <p>手握的不是平常那一層時，在後面加註層名，例如「左F」是左手握前層。右、左只管緊接的一個字或一個括號。連說兩次「勾勾」就是 U2。</p><p>倒著做時從後面唸回來，去和回互換，勾和壓換手。口訣也可以直接輸入「照公式轉」。</p></div></details>`;
+  <p>手握的不是平常那一層時，在後面加註層名，例如「左F」是左手握前層。右、左只管緊接的一個字或一個括號。連說兩次「勾勾」就是 U2。</p><p>前面剛用過「左」時，接著的「右」不省略，才不會誤以為還在用左手。</p><p>倒著做時從後面唸回來，去和回互換，勾和壓換手。口訣也可以直接輸入「照公式轉」。</p></div></details>`;
 function reviewHTML() {
   return `<div class="row back"><h3>${veiled ? '先背出來，再按一下對答案' : '7 條公式'}</h3><button data-veil aria-pressed="${veiled}">${veiled ? '顯示全部公式' : '遮住公式，考考自己'}</button></div>
     <div class="row"><button data-chant aria-pressed="${chanting}">${chanting ? '隱藏口訣' : '顯示口訣'}</button></div>${chanting ? CHANT_HELP : ''}
