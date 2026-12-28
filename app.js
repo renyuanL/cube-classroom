@@ -195,7 +195,8 @@ const legend = st => st?.focus.length === 1 ? '圓點是要找的塊，虛線框
 const edgeCoords = () => tab === 'learn' ? !!lesson && method === 'basic' && lesson.steps[currentStep()]?.stage === 3 : inCourse() && (!!level().insert || (level().kind === 'review' && course.mode !== 'read' && stageNow() === 3));
 function drawCoords(pair) {
   const edges = !pair && edgeCoords(), goal = pair || edges ? goalSpots() : [];
-  coords.forEach((el, i) => { el.hidden = !(pair || (edges && i % 2)); el.classList.toggle('goal', i > 1 && goal.includes(i + 1)); });
+  coords.forEach((el, i) => { el.hidden = !(pair || (edges && i % 2 && !(i === 1 && onLeft()))); // 左手版放進左前方，那裡沒有編號
+    el.classList.toggle('goal', i > 1 && goal.includes(i + 1)); });
 }
 function paint() {
   const pair = pairView(); drawCoords(pair); const mark = pair ? { on: [], to: [] } : targets(); spotCells = mark.to; placeSpots();
@@ -834,21 +835,22 @@ function openLevel(n) {
   course.look = !level().pair && examples[0]?.steps[0] ? { from: examples[0].state, step: examples[0].steps[0] } : null; // 說明畫面的方塊是第一種情形
   draw(); save();
 }
-function openDemo(i) {
+const onLeft = () => inCourse() && level().kind === 'review' && !!(course.mode === 'demo' ? course.left : drill?.left); // 正在看或練左手版
+function openDemo(i, left = false) {
   if (animating) return;
-  if (course.mode === 'demo' && course.pick === i) examples[i] = example(i); // 同一種再按一次就換一題
-  playing = false; playLog = []; drill = null; course.mode = 'demo'; course.pick = i; teach(examples[i].state, 0, examples[i].steps); draw(); save(); toDrill();
+  if (course.mode === 'demo' && course.pick === i && !!course.left === left) examples[i] = example(i); // 同一種再按一次就換一題
+  playing = false; playLog = []; drill = null; course.mode = 'demo'; course.pick = i; course.left = left; const ex = left ? Course.lefty(examples[i]) : examples[i]; teach(ex.state, 0, ex.steps); draw(); save(); toDrill();
 }
 // i 是第幾題；公式庫的題目由 pool（要練的情形）決定
 const roundOf = d => d.pool ? { name: d.pool.length > 1 ? '這是哪一種？' : level().cases[d.pool[0]].id, any: true } : level().rounds[d.round];
-function openRound(i, pool) {
+function openRound(i, pool, left = false) {
   if (animating) return;
   const r = roundOf({ round: i, pool }); playing = false; playLog = []; course.mode = 'drill'; course.pick = -1;
-  drill = { round: i, pool, log: [], seen: 0, ok: false, note: '' };
+  drill = { round: i, pool, left, log: [], seen: 0, ok: false, note: '' };
   if (r.find) { const all = KIND[r.find](); drill.find = all[Math.floor(Math.random() * all.length)]; state = Course.scrambled(front()); }
   else if (r.path) { state = clean(); drill.target = Cube.apply(state, r.path).join(''); }
   else if (level().speed) { const from = r.from || (pool || (r.any ? level().cases.map((_, k) => k) : [r.only])).map(k => level().cases[k]), c = from[Math.floor(Math.random() * from.length)]; drill.one = level().cases.indexOf(c); state = Speed.make(level(), c, front(), true).state; }
-  else if (level().kind === 'review') { drill.one = pool[Math.floor(Math.random() * pool.length)]; const c = level().cases[drill.one]; state = Course.make(c.stage, c.quiz || c.test, front()).state; }
+  else if (level().kind === 'review') { drill.one = pool[Math.floor(Math.random() * pool.length)]; const c = level().cases[drill.one]; state = Course.make(c.stage, c.quiz || c.test, front()).state; if (left) state = Course.reflect(state); }
   else state = r.full ? Course.scrambled(front()) : Course.make(level().stage, r.test, front()).state;
   drill.start = state.join('');
   if (r.path) drill.hint = { start: state, step: { title: '照著轉', see: '', focus: [], parts: [{ label: '依序做這幾下', moves: Cube.expand(r.path) }] }, moves: Cube.expand(r.path), open: true, given: true };
@@ -879,7 +881,7 @@ function answer(i) {
 function settleFind() { drill.ok = true; if (drill.round === level().rounds.length - 1 && !course.done.includes(course.level)) course.done.push(course.level); drawCourse(); save(); }
 const ZH_ = p => Cube.zh([...FACES].filter(f => p.includes(f)).join(''));
 function hintNow() {
-  const steps = level().speed ? Speed.hint(level(), state) : Course.hint(stageNow(), state); if (!steps.length) return;
+  const steps = level().speed ? Speed.hint(level(), state) : drill.left ? Course.lefty({ state: Course.reflect(state), steps: Course.hint(stageNow(), Course.reflect(state)) }).steps : Course.hint(stageNow(), state); if (!steps.length) return;
   drill.hint = { start: state, step: steps[0], moves: steps[0].parts.flatMap(q => q.moves), open: false }; drill.seen++; drill.note = '';
 }
 async function showMe() { // 從目前的位置把這一小步做完
@@ -904,23 +906,31 @@ function cardsHTML() {
     `<li><button data-demo="${i}" aria-pressed="${course.mode === 'demo' && course.pick === i}">${thumb(i)}<span><b>${c.id}${learned.has(c.id) ? ' ✓' : ''}</b><code>${c.alg}</code>${c.alts.map(a => `<small>或 ${a}</small>`).join('')}</span></button></li>`).join('')}</ul></section>`).join('');
 }
 // 總複習：每條公式一張卡。遮住公式時，先自己背，再按一下對答案
-let veiled = false, chanting = true; const peeked = new Set(); // chanting：顯示口訣
+let veiled = false, chanting = true, lefts = true; // lefts：顯示左手版
+ const peeked = new Set(); // chanting：顯示口訣
 const CHANT_HELP = `<details class="chant"><summary>口訣怎麼唸</summary><div><p>「右、左」是手，沒寫就是右手。平常右手握右層 R，左手握左層 L。右手的去、勾、壓都是順時針，左手的都是逆時針，「回」就是把「去」轉回來。</p>
   <div class="scroll"><table class="insert"><thead><tr><th>手</th>${[...'去回勾壓'].map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${['右', '左', '左F', '右F'].map(h => `<tr><th>${h}</th>${[...'去回勾壓'].map(c => `<td>${h[1] && c === '壓' ? '' : Cube.expand(h + c)[0]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
   <p>手握的不是平常那一層時，在後面加註層名，例如「左F」是左手握前層。右、左只管緊接的一個字或一個括號。連說兩次「勾勾」就是 U2。</p><p>前面剛用過「左」時，接著的「右」不省略，才不會誤以為還在用左手。</p><p>「左(…)」就是整段左右鏡像，像負號一樣負負得正：左(左勾) 就是勾。括號裡也能放標準記號或名稱，例如 左(R U R') 是 L' U' L。寫在「左」的括號裡時，「右」表示不再換邊，不是換回右手。</p><p>倒著做時從後面唸回來，去和回互換，勾和壓換手。口訣也可以直接輸入「照公式轉」。</p></div></details>`;
+// 左手版：同一條公式左右鏡像，情形和擺法也左右對調
+function leftHTML(c, i, hide) {
+  const w = Course.reword;
+  return `<div class="lefty"><h5>左手版<code>左(${c.id})</code></h5><p>${w(c.see)}</p><dl>${c.use.map(([a, b]) => `<div><dt>${w(a)}</dt><dd>${hide && /[RUFL]'/.test(b) ? '倒著做' : w(b)}</dd></div>`).join('')}</dl>
+      ${hide ? '' : `<p class="alg"><code>${w(c.show || c.alg)}</code>${chanting ? `<span class="say">${c.left}</span>` : ''}</p>`}${c.pick ? `<p class="tip"><b>選哪一手</b>${c.pick}</p>` : ''}
+      <div class="row"><button data-demo="${i}" data-left>看左手示範</button><button data-pool="${i}" data-left>練左手版</button></div></div>`;
+}
 function reviewHTML() {
   return `<div class="row back"><h3>${veiled ? '先背出來，再按一下對答案' : '7 條公式'}</h3><button data-veil aria-pressed="${veiled}">${veiled ? '顯示全部公式' : '遮住公式，考考自己'}</button></div>
-    <div class="row"><button data-chant aria-pressed="${chanting}">${chanting ? '隱藏口訣' : '顯示口訣'}</button></div>${chanting ? CHANT_HELP : ''}
+    <div class="row"><button data-chant aria-pressed="${chanting}">${chanting ? '隱藏口訣' : '顯示口訣'}</button><button data-lefts aria-pressed="${lefts}">${lefts ? '隱藏左手版' : '顯示左手版'}</button></div>${chanting ? CHANT_HELP : ''}
     <ol class="review">${level().cases.map((c, i) => { const hide = veiled && !peeked.has(i), s = ready(examples[i]);
       return `<li${course.mode === 'demo' && course.pick === i ? ' class="on"' : ''}><div class="row back"><h4>${i + 1}. ${c.id}<small>第 ${LEVELS.findIndex(l => l.stage === c.stage) + 1} 關</small></h4><button data-know="${i}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button></div>
       <div class="when">${c.view ? topView(s, c.view === 'top') : isoView(s, null, [examples[i].steps[0].focus[0]])}<div><p>${c.see}</p><dl>${c.use.map(([a, b]) => `<div><dt>${a}</dt><dd>${hide && /[RUFL]'/.test(b) ? '倒著做' : b}</dd></div>`).join('')}</dl></div></div>
       ${hide ? `<button class="alg" data-peek="${i}">按一下看公式</button>` : `<p class="alg"><code>${c.show || c.alg}</code>${chanting ? `<span class="say">${c.chant}</span>` : ''}</p><p class="tip"><b>記法</b>${c.tip}</p>`}
-      <div class="row"><button data-demo="${i}">看示範</button><button data-pool="${i}">練這一條</button></div></li>`; }).join('')}</ol>`;
+      <div class="row"><button data-demo="${i}">看示範</button><button data-pool="${i}">練這一條</button></div>${lefts ? leftHTML(c, i, hide) : ''}</li>`; }).join('')}</ol>`;
 }
 function poolDrill() {
   const d = drill, c = level().cases[d.one], many = d.pool.length > 1, told = d.ok || d.hint || !many;
-  const head = `<p class="goal">${many ? `從 ${d.pool.length} 種裡隨機出題` : '單一情形練習'}</p><h2>${told && c ? c.id : '這是哪一種？'}</h2>`;
-  if (d.ok) return `${head}<p id="say" role="status">完成！${d.seen ? '看了提示，' : ''}轉了 ${d.log.length} 下${d.time ? `，${Speed.show(d.time)} 秒` : ''}。</p>${c ? `<p class="alg"><code>${c.show || c.alg}</code></p>${c.tip ? `<p>${c.tip}</p>` : ''}` : ''}<div class="row"><button class="main" data-pool="same">下一題</button>${c ? `<button data-know="${d.one}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button>` : ''}</div>`;
+  const head = `<p class="goal">${many ? `從 ${d.pool.length} 種裡隨機出題` : '單一情形練習'}</p><h2>${told && c ? d.left ? `左(${c.id})` : c.id : '這是哪一種？'}</h2>`;
+  if (d.ok) return `${head}<p id="say" role="status">完成！${d.seen ? '看了提示，' : ''}轉了 ${d.log.length} 下${d.time ? `，${Speed.show(d.time)} 秒` : ''}。</p>${c ? `<p class="alg"><code>${d.left ? Course.reword(c.show || c.alg) : c.show || c.alg}</code></p>${c.tip && !d.left ? `<p>${c.tip}</p>` : ''}` : ''}<div class="row"><button class="main" data-pool="same">下一題</button>${c ? `<button data-know="${d.one}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button>` : ''}</div>`;
   return `${head}<p>目標：${{ f2l: '把右前方的角塊和邊塊放好。', oll: '上面全黃。', pll: '六面都完成。' }[level().set] || Lesson.STAGES[c.stage].goal}計時從第一下開始。</p>${turnHTML({})}`;
 }
 
@@ -1044,8 +1054,8 @@ function drawCourse() {
   paint();
 }
 function demoHTML() {
-  const { steps, flat, bounds } = lesson, k = currentStep(), st = steps[k], i = course.pick, c = level().cases[i], lib = library(), name = c.name || c.id;
-  const again = `<button data-demo="${i}">換一個例子</button>${lib ? `<button data-know="${i}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button><button class="main" data-pool="${i}">練這一種</button>` : '<button class="main" data-round="0">我來練習</button>'}`;
+  const { steps, flat, bounds } = lesson, k = currentStep(), st = steps[k], i = course.pick, c = level().cases[i], lib = library(), name = course.left && lib && level().kind === 'review' ? `左(${c.id})` : c.name || c.id, hand = onLeft() ? ' data-left' : '';
+  const again = `<button data-demo="${i}"${hand}>換一個例子</button>${lib ? `<button data-know="${i}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button><button class="main" data-pool="${i}"${hand}>練這一種</button>` : '<button class="main" data-round="0">我來練習</button>'}`;
   if (!st) return `<h2>示範完成</h2><p>「${name}」就是這樣做。</p><div class="row"><button data-p="0">再看一次</button>${again}</div>`;
   return `<p class="goal">示範：${name}${steps.length > 1 ? `（第 ${k + 1} 小步，共 ${steps.length} 小步）` : ''}。按下面的「下一步」或「自動播放」。${level().pair ? '外框上變成黑底的號碼，是下一步要把 1、2 轉到的位置。' : legend(st)}</p><h2>${st.title}</h2><p class="see">${st.see}</p>${partsHTML(st.parts, bounds[k], pos)}<p id="say" aria-live="polite"></p><div class="row">${again}</div>`;
 }
@@ -1077,12 +1087,13 @@ $('p-course').onclick = async e => {
   if (animating || drill?.auto || running) return;
   if (b.dataset.timer) { timerAct(b.dataset.timer); return; }
   if ('chant' in b.dataset) { chanting = !chanting; drawCourse(); $('cards').querySelector('[data-chant]').focus({ preventScroll: true }); save(); return; }
+  if ('lefts' in b.dataset) { lefts = !lefts; drawCourse(); $('cards').querySelector('[data-lefts]').focus({ preventScroll: true }); save(); return; }
   if ('veil' in b.dataset) { veiled = !veiled; peeked.clear(); drawCourse(); return; }
   if (b.dataset.peek) { peeked.add(+b.dataset.peek); drawCourse(); $('cards').querySelectorAll('.review>li')[b.dataset.peek].querySelector('[data-demo]').focus({ preventScroll: true }); return; }
   if (l) { openLevel(+l); scrollTo(0, 0); }
-  else if (demo) openDemo(+demo);
+  else if (demo) openDemo(+demo, 'left' in b.dataset);
   else if (round) openRound(+round);
-  else if (pool) openRound(0, pool === 'same' ? drill.pool : poolOf(pool));
+  else if (pool) openRound(0, pool === 'same' ? drill.pool : poolOf(pool), pool === 'same' ? drill.left : 'left' in b.dataset);
   else if (know) { const id = level().cases[know].id; if (!learned.delete(id)) learned.add(id); const all = level().cases.every(c => learned.has(c.id)), k = course.done.indexOf(course.level); if (all && k < 0) course.done.push(course.level); if (!all && k >= 0) course.done.splice(k, 1); drawCourse(); save(); }
   else if (turn) drillTurn(turn);
   else if (part) { if (course.mode !== 'read') { course.mode = 'read'; course.look = null; drill = null; playLog = []; } course.pick = +part; shown = KIND[LEAD[level().parts[part][0]]](); draw(); }
@@ -1101,7 +1112,7 @@ $('mine').dataset.text = `${Object.keys(Lesson.NAME).map(k => `${Lesson.NAME[k]}
 // 記住學到哪裡；練習到一半也會留著
 function snapTrack(t) {
   const now = t === track && inCourse(), at = TRACKS[t].at, d = now ? drill : TRACKS[t].drill;
-  return { level: at.level, done: at.done, drill: at.mode === 'drill' && d && !d.ok ? { round: d.round, pool: d.pool, one: d.one, start: d.start, log: d.log, seen: d.seen, find: d.find } : null };
+  return { level: at.level, done: at.done, drill: at.mode === 'drill' && d && !d.ok ? { round: d.round, pool: d.pool, left: d.left, one: d.one, start: d.start, log: d.log, seen: d.seen, find: d.find } : null };
 }
 // 加速課程從 12 關改成 15 關：第 4 關換成新的，後面的往後移 3 關
 const moved = c => { if (!c) return c; const to = n => n > 3 ? n + 3 : n; return { level: to(c.level), done: (Array.isArray(c.done) ? c.done : []).filter(n => n !== 3).map(to), drill: c.level === 3 ? null : c.drill }; };
@@ -1112,7 +1123,7 @@ function readTrack(t, c) {
   at.level = c.level; at.done = (Array.isArray(c.done) ? c.done : []).filter(i => levels[i]); TRACKS[t].resume = c.drill;
 }
 function readExtra(d) {
-  chanting = d.chanting !== false;
+  chanting = d.chanting !== false; lefts = d.lefts !== false;
   for (const id of Array.isArray(d.learned) ? d.learned : []) learned.add(String(id));
   times = (Array.isArray(d.times) ? d.times : []).filter(r => Number.isFinite(r?.t) && r.t > 0).map(r => ({ t: r.t, pen: ['+2', 'DNF'].includes(r.pen) ? r.pen : '', s: String(r.s || '') })).slice(-500);
 }
@@ -1124,7 +1135,7 @@ function resumeCourse() {
   if (r.pool && !(library() && Array.isArray(r.pool) && r.pool.length && r.pool.every(i => lv.cases[i]))) return;
   if (!r.pool && (!lv.rounds[r.round] || lv.rounds[r.round].path || lv.rounds[r.round].find)) return;
   if (!/^[URFDLB]{54}$/.test(r.start)) return;
-  try { const s = Cube.apply([...r.start], r.log); if (!Cube.check(s).ok) return; course.mode = 'drill'; drill = { round: r.round, pool: r.pool, one: r.one, broken: true, start: r.start, log: r.log, seen: r.seen | 0, ok: false, note: '' }; state = s; } catch { /* 存檔壞了就從說明開始 */ }
+  try { const s = Cube.apply([...r.start], r.log); if (!Cube.check(s).ok) return; course.mode = 'drill'; drill = { round: r.round, pool: r.pool, left: lv.kind === 'review' && r.left === true, one: r.one, broken: true, start: r.start, log: r.log, seen: r.seen | 0, ok: false, note: '' }; state = s; } catch { /* 存檔壞了就從說明開始 */ }
 }
 
 /* ── 原視角：拿法與觀看角度 ── */
@@ -1298,7 +1309,7 @@ addEventListener('keydown', e => {
 });
 const KEY = 'cube-trainer-1';
 const PLAN = 5; // 教學步驟改版時加 1：舊進度的步數對不上，就從當時的方塊狀態重新安排
-const snap = () => ({ plan: PLAN, tab, formula: toldFor(tab === 'learn' && lesson ? lesson.start : inCourse() ? kept : state), state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, leap, layers, found: found && { ...found, job: undefined }, course_: snapTrack('course'), speed_: snapTrack('speed'), speedv: 2, learned: [...learned], chanting, times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
+const snap = () => ({ plan: PLAN, tab, formula: toldFor(tab === 'learn' && lesson ? lesson.start : inCourse() ? kept : state), state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, leap, layers, found: found && { ...found, job: undefined }, course_: snapTrack('course'), speed_: snapTrack('speed'), speedv: 2, learned: [...learned], chanting, lefts, times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
 function save() { if (tab === 'free') note(); try { localStorage.setItem(KEY, JSON.stringify(snap())); } catch { /* 無法保存時照常使用 */ } }
 function boot(d) {
   if (!d?.state) try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }

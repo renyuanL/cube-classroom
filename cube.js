@@ -326,6 +326,6 @@ const Cube = (() => {
     return out;
   }
   const isSolved = s => s.every((c, i) => c === s[Math.floor(i / 9) * 9 + 4]);
-  return { FACES, NORMAL, LAYERS, STICKERS, SOLVED, CORNERS, EDGES, POS, ZH, zh, dot, cross, turn, times, invert, apply, parse, program, expand, order, turnsTo, cells, sort, pieceAt, orient, check, completions, scramble, isSolved };
+  return { FACES, NORMAL, LAYERS, STICKERS, SOLVED, CORNERS, EDGES, POS, ZH, zh, dot, cross, turn, times, invert, apply, parse, program, expand, mirror, order, turnsTo, cells, sort, pieceAt, orient, check, completions, scramble, isSolved };
 })();
 if (typeof module !== 'undefined') module.exports = Cube;

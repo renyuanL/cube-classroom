@@ -65,15 +65,15 @@ const Course = (() => {
       rounds: [{ name: '有一面完成', test: first(/已經完成/) }, { name: '4 面都還沒完成', test: first(/都還沒完成/) }] },
     // 總複習：test 是示範用的單純情形；練習用 quiz，各種情形都會出。show 只是分段的寫法，和 alg 是同一條
     { name: '總複習', kind: 'review', goal: '把 7 條公式背起來，看到情形就知道該做哪一條。', rounds: [],
-      text: ['小花和白色十字靠觀察，沒有公式。從下層角塊開始，全部只用這 7 條。', '真正要背的只有 5 條：左插是右插的兩組對調，上十字是「上下互換」前後各加一步，都不必另外背。'],
+      text: ['小花和白色十字靠觀察，沒有公式。從下層角塊開始，全部只用這 7 條。', '真正要背的只有 5 條：左插是右插的兩組對調，上十字是「上下互換」前後各加一步，都不必另外背。', '每條都附左手版，寫成 左(名稱)，就是整條公式照鏡子。情形和擺法也左右對調，不必另外背，看哪一手順就用哪一手。'],
       cases: [
-        { id: '上下互換', chant: '去勾回 左勾', stage: 2, alg: A.corner, see: '白色角塊停在右前方空位的正上方。', use: [['白色朝右', '做 1 次'], ['白色朝前', `倒著做：${A.cornerBack}`], ['白色朝上', '做 3 次']], tip: "先 R U，再 R' U'：後兩步就是前兩步各加一撇。", test: end(/換 R/), quiz: st => st.length === 1 },
-        { id: '右插', chant: '右(勾去勾回) 左F(勾去勾回)', stage: 3, alg: A.right, see: '沒有黃色的邊塊，朝上的顏色和右面相同。', use: [['擺到前面(10)', '做 1 次']], tip: "分成右組 U R U R' 和左組 U' F' U' F。左組就是把右組的 R 換成 F，每一步方向都相反。", test: end(/^右插/) },
-        { id: '左插', chant: '左F(勾去勾回) 右(勾去勾回)', stage: 3, alg: A.left, see: '沒有黃色的邊塊，朝上的顏色和前面相同。', use: [['擺到右面(4)', '做 1 次']], tip: '右插的兩組對調：先左組，再右組。', test: end(/^左插/) },
-        { id: '上十字', chant: '壓 去勾回 左(勾壓)', stage: 4, alg: A.cross, see: '下面兩層完成，上面還沒有黃色十字。', use: [['橫線擺左右', '做 1 次'], ['L 形擺在後面和左面', '做 2 次'], ['只有一點', '做 3 次']], tip: "中間就是「上下互換」，前面加 F，最後用 F' 轉回來。", test: st => st.length === 1, quiz: () => true, view: 'top' },
-        { id: '上全面', chant: '去勾回 勾 去勾勾回', stage: 5, alg: A.sune, show: "(R U) (R' U R U2 R')", see: '黃色十字完成，角塊的黃色還沒全部朝上。', use: [['1 個黃角', '魚頭擺左前方'], ['沒有黃角', '左前角的黃色朝左'], ['2 個黃角', '左前角的黃色朝前']], tip: "R 和 R' 輪流，中間都是 U，只有最後一個是 U2。", test: st => st.length === 1, quiz: () => true, view: 'top' },
-        { id: '上邊角', chant: '左去 右(勾去) 左(勾回) 右(勾勾回勾去勾勾回)', stage: 6, alg: A.corners, show: "(L' U R U' L U2) (R' U R U2 R')", see: '上面全黃，角塊還沒回到正確位置。', use: [['有同色的一對角', '擺到左面，做 1 次'], ['4 面都沒有', '先做 1 次再找']], tip: "後五步 R' U R U2 R' 和「上全面」的後五步完全相同，只要另外背前六步。", test: st => st.length === 1, quiz: () => true, view: 'side' },
-        { id: '上3邊', chant: '去 (去勾)^2 (右回 左勾)^2 右(回勾回)', stage: 7, alg: A.edges, see: '角塊都對了，只剩上層的邊塊。', use: [['有一面完成', '擺到後面，做 1 或 2 次'], ['4 面都沒完成', '先做 1 次再找']], tip: "只轉 R 和 U：先 R，接著 R U 兩次、R' U' 兩次，最後 R' U R'。", test: st => st.filter(x => /已經完成/.test(x.title)).length === 1 && first(/已經完成/)(st), quiz: st => st[0].title !== '對齊上層', view: 'side' },
+        { id: '上下互換', left: '左(去勾回) 右勾', chant: '去勾回 左勾', stage: 2, alg: A.corner, see: '白色角塊停在右前方空位的正上方。', use: [['白色朝右', '做 1 次'], ['白色朝前', `倒著做：${A.cornerBack}`], ['白色朝上', '做 3 次']], tip: "先 R U，再 R' U'：後兩步就是前兩步各加一撇。", test: end(/換 R/), quiz: st => st.length === 1 },
+        { id: '右插', left: '左(勾去勾回) 右F(勾去勾回)', chant: '右(勾去勾回) 左F(勾去勾回)', stage: 3, alg: A.right, see: '沒有黃色的邊塊，朝上的顏色和右面相同。', use: [['擺到前面(10)', '做 1 次']], tip: "分成右組 U R U R' 和左組 U' F' U' F。左組就是把右組的 R 換成 F，每一步方向都相反。", test: end(/^右插/) },
+        { id: '左插', left: '右F(勾去勾回) 左(勾去勾回)', chant: '左F(勾去勾回) 右(勾去勾回)', stage: 3, alg: A.left, see: '沒有黃色的邊塊，朝上的顏色和前面相同。', use: [['擺到右面(4)', '做 1 次']], tip: '右插的兩組對調：先左組，再右組。', test: end(/^左插/) },
+        { id: '上十字', left: '左(壓 去勾回) 右(勾壓)', chant: '壓 去勾回 左(勾壓)', stage: 4, alg: A.cross, see: '下面兩層完成，上面還沒有黃色十字。', use: [['橫線擺左右', '做 1 次'], ['L 形擺在後面和左面', '做 2 次'], ['只有一點', '做 3 次']], tip: "中間就是「上下互換」，前面加 F，最後用 F' 轉回來。", test: st => st.length === 1, quiz: () => true, view: 'top' },
+        { id: '上全面', left: '左(去勾回 勾 去勾勾回)', chant: '去勾回 勾 去勾勾回', stage: 5, alg: A.sune, show: "(R U) (R' U R U2 R')", see: '黃色十字完成，角塊的黃色還沒全部朝上。', use: [['1 個黃角', '魚頭擺左前方'], ['沒有黃角', '左前角的黃色朝左'], ['2 個黃角', '左前角的黃色朝前']], tip: "R 和 R' 輪流，中間都是 U，只有最後一個是 U2。", test: st => st.length === 1, quiz: () => true, view: 'top' },
+        { id: '上邊角', left: '去 左(勾去) 右(勾回) 左(勾勾回勾去勾勾回)', chant: '左去 右(勾去) 左(勾回) 右(勾勾回勾去勾勾回)', stage: 6, alg: A.corners, show: "(L' U R U' L U2) (R' U R U2 R')", see: '上面全黃，角塊還沒回到正確位置。', use: [['有同色的一對角', '擺到左面，做 1 次'], ['4 面都沒有', '先做 1 次再找']], tip: "後五步 R' U R U2 R' 和「上全面」的後五步完全相同，只要另外背前六步。", test: st => st.length === 1, quiz: () => true, view: 'side' },
+        { id: '上3邊', left: '左去 左(去勾)^2 (左回 右勾)^2 左(回勾回)', chant: '去 (去勾)^2 (右回 左勾)^2 右(回勾回)', stage: 7, alg: A.edges, see: '角塊都對了，只剩上層的邊塊。', use: [['有一面完成', '擺到後面，做 1 或 2 次'], ['4 面都沒完成', '先做 1 次再找']], tip: "只轉 R 和 U：先 R，接著 R U 兩次、R' U' 兩次，最後 R' U R'。", pick: '有一面完成時，選對手就只要做 1 次。看前面中間那一格：和左面兩個角同色，用原本的；和右面兩個角同色，用左手版。', test: st => st.filter(x => /已經完成/.test(x.title)).length === 1 && first(/已經完成/)(st), quiz: st => st[0].title !== '對齊上層', view: 'side' },
       ] },
     { name: '自己還原', kind: 'final', stage: 7, goal: '從打亂的方塊開始，不看提示，自己還原一次。',
       text: ['把前面 8 個步驟接起來做一次：小花、白色十字、下層角塊、中層邊塊、黃色十字、黃色上面、上層角邊、上層邊塊。', '忘記時可以看提示。做完後再挑戰一次不看提示的，就算真正學會了。最後拿你手上的方塊，照同樣的順序做一次。'],
@@ -111,7 +111,18 @@ const Course = (() => {
     }
     return { at: -1 };
   }
+  /* ── 左手版 ── 左右鏡像：貼紙左右對調，左右兩面的顏色也互換，所以仍是一顆正常的方塊 */
+  const SIDE = { R: 'L', L: 'R' }, AT = new Map(C.STICKERS.map((s, i) => [s.pos.join() + s.face, i])), OPP = C.STICKERS.map(s => AT.get([-s.pos[0] || 0, s.pos[1], s.pos[2]].join() + (SIDE[s.face] || s.face)));
+  const swapper = s => c => c === s[13] ? s[40] : c === s[40] ? s[13] : c;
+  const reflect = s => OPP.map(i => swapper(s)(s[i]));
+  // 說明文字跟著鏡像：公式、左右、顏色、位置號碼都換；公式名稱寫成 左(名稱)
+  const NAMES = /上下互換|右插|左插|上十字|上全面|上邊角|上3邊/;
+  const reword = (text, s) => { const [a, b] = s ? [C.ZH[s[13]], C.ZH[s[40]]] : [];
+    return text.split(new RegExp(`(${NAMES.source}|左右|L 形)`)).map((part, i) => i % 2 ? (NAMES.test(part) ? `左(${part})` : part)
+      : part.replace(/\b([URFLy])(['2]?)(?!\w)/g, m => C.mirror(m)).replace(/[左右]/g, c => c === '左' ? '右' : '左').replace(/\(4\)/g, '(8)').replace('9 點', '3 點').replace(/[黃橘綠白紅藍]/g, c => c === a ? b : c === b ? a : c)).join(''); };
+  const lefty = ({ state, steps }) => { const swap = swapper(state);
+    return { state: reflect(state), steps: steps.map(st => ({ ...st, title: reword(st.title, state), see: reword(st.see, state), focus: st.focus.map(p => C.sort([...p].map(swap).join(''))), ...(st.aim ? { aim: st.aim.map(i => OPP[i]) } : {}), parts: st.parts.map(p => ({ ...p, label: reword(p.label, state), moves: p.moves.map(C.mirror), ...(p.to ? { to: p.to.map(n => ({ 4: 8, 8: 4 })[n] || n) } : {}) })) })) }; };
   const same = (a, b) => std(a).join('') === std(b).join('');
-  return { LEVELS, make, hint, scrambled, reached, along, same };
+  return { LEVELS, make, hint, scrambled, reached, along, same, reflect, lefty, reword };
 })();
 if (typeof module !== 'undefined') module.exports = Course;
