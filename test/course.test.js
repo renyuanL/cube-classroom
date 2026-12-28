@@ -22,3 +22,9 @@ console.log(`${n} 題全部正確，最慢 ${slow} 毫秒`);
 { // 課文寫的次數上限：黃色十字 3 次、黃色上面 3 次、上層角邊 2 次、上層邊塊 2～3 次（都沒完成時多一次）
   const max = {}; for (let i = 0; i < 3000; i++) { const count = {}; for (const st of L.solve(C.apply(C.SOLVED, C.scramble())).steps) if (st.stage > 3 && st.title !== '對齊上層') count[st.stage] = (count[st.stage] || 0) + 1; for (const k in count) max[k] = Math.max(max[k] || 0, count[k]); }
   assert.deepEqual(max, { 4: 3, 5: 3, 6: 2, 7: 3 }); }
+{ // 中層邊塊的判斷表：邊塊朝上的顏色和位置，決定先轉幾下 U、做哪一條；裝反時做「右插 U2 右插」
+  const H = C.orient(C.SOLVED, 'U', 'B'), f = H[22], r = H[13], undo = m => C.parse(m).reverse().map(C.invert);
+  for (const [top, alg, turns] of [[r, L.ALG.right, { UF: '', UR: 'U', UB: 'U2', UL: "U'" }], [f, L.ALG.left, { UF: "U'", UR: '', UB: 'U', UL: 'U2' }]])
+    for (const p in turns) { const s = C.apply(H, undo(C.expand(`${turns[p]} ${alg}`).join(' '))); assert.equal(C.pieceAt(s, p), C.sort(f + r)); assert.equal(s[C.POS[p].U], top); }
+  const s = H.slice(), { F, R } = C.POS.FR; [s[F], s[R]] = [r, f]; const e = C.apply(s, C.expand(`${L.ALG.right} U2 ${L.ALG.right}`)); assert.equal(e[F], f); assert.equal(e[R], r);
+}

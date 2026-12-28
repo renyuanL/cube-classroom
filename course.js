@@ -20,6 +20,7 @@ const Course = (() => {
   const one = re => st => st.length === 1 && re.test(st[0].title);        // 只差一小步，且標題符合
   const end = re => st => st.length === 1 && re.test(last(st[0].parts).label); // 只差一小步，且公式符合
   const first = re => st => re.test(st[0].title);
+  const reversed = st => /先取出/.test(st[0].title) && /裝反/.test(st[0].see); // 中層邊塊：位置對，顏色反了
   const LEVELS = [
     { name: '認識方塊', kind: 'parts', goal: '分得出中心塊、邊塊和角塊。',
       text: ['方塊看起來有 54 格，其實是 26 個小塊。轉動時，小塊會整塊移動，所以還原是把「塊」送回家，不是一格一格湊顏色。', '中心塊不會換位置，它決定那一面是什麼顏色。黃色對面永遠是白色，紅色對面是橘色，藍色對面是綠色。'],
@@ -42,8 +43,9 @@ const Course = (() => {
       cases: [{ name: '白色朝右', see: '做 1 次。', alg: A.corner, test: end(/換 R/) }, { name: '白色朝前', see: `倒著做 1 次，也就是 ${A.cornerBack}。`, alg: "(R U R' U')^(-1)", test: end(/倒著/) }, { name: '白色朝上', see: '做 3 次。', alg: "(R U R' U')^3", test: end(/第 3 次/) }, { name: '卡在下層', see: '上層沒有白色角塊時，先做 1 次把它換上來。', alg: A.corner, test: first(/先取出/) }],
       rounds: [{ name: '白色朝右', test: end(/換 R/) }, { name: '白色朝前', test: end(/倒著/) }, { name: '白色朝上', test: end(/第 3 次/) }, { name: '完成整個第一層', test: st => st.length > 3 }] },
     { name: '中層邊塊', stage: 3, picture: '下面兩層都完成了，只剩上層。', goal: L.STAGES[3].goal,
-      text: ['在上層找一個沒有黃色的邊塊。它有兩個顏色，家就在這兩個顏色的中心之間。先用 y 把家轉到右前方。', '再轉 U，讓邊塊側面的顏色對準同色中心。它會停在前面或右面，停在前面就用右插，停在右面就用左插。兩個公式的前後兩半剛好對調，記住一個就會另一個。'],
-      cases: [{ name: '停在前面：右插', see: '從前面往右放進去。', alg: A.right, test: end(/^右插/) }, { name: '停在右面：左插', see: '從右面往左放進去。', alg: A.left, test: end(/^左插/) }, { name: '卡在中層', see: '上層的邊塊都有黃色時，先做一次右插把它換出來。', alg: A.right, test: first(/先取出/) }],
+      text: ['在上層找一個沒有黃色的邊塊。它有兩個顏色，家就在這兩個顏色的中心之間。先用 y 把家轉到右前方。', '接著看邊塊「朝上的顏色」：和右面中心同色就右插，和前面中心同色就左插。轉 U 把它擺到前面(10)或右面(4)，側面的顏色也會剛好對準同色中心，再做公式。'],
+      insert: true,
+      cases: [{ name: '上面是右面的顏色：右插', see: '擺到前面(10)，從前面往右放進去。', alg: A.right, test: end(/^右插/) }, { name: '上面是前面的顏色：左插', see: '擺到右面(4)，從右面往左放進去。', alg: A.left, test: end(/^左插/) }, { name: '卡在中層', see: '上層的邊塊都有黃色時，先做一次右插把它換出來。', alg: A.right, test: st => first(/先取出/)(st) && !reversed(st) }, { name: '已經在家，但裝反了', see: '先帶到上層，轉半圈再放回去，就會翻正。', alg: '右插 U2 右插', test: st => st.length === 2 && reversed(st) }],
       rounds: [{ name: '右插', test: end(/^右插/) }, { name: '左插', test: end(/^左插/) }, { name: '完成整個第二層', test: st => st.length > 2 }] },
     { name: '黃色十字', stage: 4, picture: '上面出現黃色十字，角塊還沒排好沒關係。', key: 'cross', goal: L.STAGES[4].goal, view: 'top',
       text: ['只看上面的 4 個邊塊，角塊先不管。黃色會排成一點、L 形、橫線或十字，其中只有前三種需要做公式。', '一條公式就夠：橫線做 1 次，L 形做 2 次，一點做 3 次。每次做完都重新看一次圖形再擺好。'],

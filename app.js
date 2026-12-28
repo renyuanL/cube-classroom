@@ -191,9 +191,11 @@ function targets() {
   return { to: step.aim.map(a => turned.indexOf(a)), on: step.aim.map(a => { const piece = Cube.pieceAt(ready, spotOf[a]); return Cube.cells(places.find(n => Cube.pieceAt(state, n) === piece)).find(i => state[i] === ready[a]); }) };
 }
 const legend = st => st?.focus.length === 1 ? '圓點是要找的塊，虛線框是它要去的位置。' : st?.aim ? '圓點是要看的格子，虛線框是要擺到的位置。擺好、開始做公式後，標記就會收起來。' : '';
+// 中層邊塊只看邊塊，所以只標 2、4、6、8、10
+const edgeCoords = () => tab === 'learn' ? !!lesson && method === 'basic' && lesson.steps[currentStep()]?.stage === 3 : inCourse() && !!level().insert;
 function drawCoords(pair) {
-  const goal = pair ? goalSpots() : [];
-  coords.forEach((el, i) => { el.hidden = !pair; el.classList.toggle('goal', i > 1 && goal.includes(i + 1)); });
+  const edges = !pair && edgeCoords(), goal = pair || edges ? goalSpots() : [];
+  coords.forEach((el, i) => { el.hidden = !(pair || (edges && i % 2)); el.classList.toggle('goal', i > 1 && goal.includes(i + 1)); });
 }
 function paint() {
   const pair = pairView(); drawCoords(pair); const mark = pair ? { on: [], to: [] } : targets(); spotCells = mark.to; placeSpots();
@@ -995,6 +997,12 @@ function gridHTML(lv) {
 }
 const thumb = i => { if (level().pair) return pairThumb(i); const v = level().view || (level().set === 'f2l' && 'iso'); return !v ? '' : v === 'iso' ? isoView(ready(examples[i])) : topView(ready(examples[i]), v === 'top'); };
 const ready = ex => { const p = ex.steps[0].parts, n = level().speed ? p.findIndex(q => !/^(轉 U 擺好|把空位)/.test(q.label)) : p.length - 1; return Cube.apply(ex.state, p.slice(0, n).flatMap(q => q.moves)); }; // 擺好、還沒做公式
+// 中層邊塊：左右插的組成，以及「看朝上的顏色」判斷表
+const insertHTML = () => `<div class="alg pairs"><b>右組</b><code>U R U R'</code><b>左組</b><code>U' F' U' F</code><b>右插</b><span>右組，再左組</span><b>左插</b><span>左組，再右組</span></div>
+  <p>兩條公式用的是同樣兩組動作，只是順序對調，記住一條就會另一條。</p>
+  <h3>看朝上的顏色</h3><p class="goal">數字是 3D 方塊上的位置號碼，2 就是要放進去的位置。後四欄是做公式前先轉的 U。</p>
+  <div class="scroll"><table class="insert"><thead><tr><th>朝上的顏色</th><th>公式</th><th>在 10<small>前</small></th><th>在 4<small>右</small></th><th>在 6<small>後</small></th><th>在 8<small>左</small></th></tr></thead><tbody>
+  <tr><th>和右面同色</th><td><b>右插</b></td><td>直接做</td><td>U</td><td>U2</td><td>U'</td></tr><tr><th>和前面同色</th><td><b>左插</b></td><td>U'</td><td>直接做</td><td>U</td><td>U2</td></tr></tbody></table></div>`;
 function drawCourse() {
   $('lesson').innerHTML = ''; // 兩頁共用「下一步」的說明列
   const lv = level(), n = course.level, key = lv.key;
@@ -1004,6 +1012,7 @@ function drawCourse() {
   // 練習時收起說明，讓題目和按鈕靠近方塊
   $('level').innerHTML = course.mode === 'drill' ? `<div class="row back"><p class="goal">第 ${n + 1} 關：${lv.name}</p><button data-l="${n}">回到說明</button></div>` : `<p class="goal">第 ${n + 1} 關，共 ${LEVELS.length} 關</p><h2>${lv.name}</h2><p class="see">${lv.goal}</p>${lv.picture ? shotHTML(lv.stage, lv.picture) : ''}${lv.text.map(t => `<p>${t}</p>`).join('')}` +
     (key ? `<p class="alg"><b>${Lesson.NAME[key]}</b><code>${Lesson.ALG[key]}</code></p>` : '') +
+    (lv.insert ? insertHTML() : '') +
     (lv.parts ? `<ul class="cases">${lv.parts.map(([a, b], i) => `<li><button data-part="${i}" aria-pressed="${course.mode === 'read' && course.pick === i}"><span><b>${a}</b>${b}</span></button></li>`).join('')}</ul>` : '') +
     (lv.moves ? `<div class="chips">${lv.moves.map(m => `<button data-try="${m}" aria-label="${m}，${say(m)}">${m}</button>`).join('')}</div><p id="trysay" class="goal" role="status">按一下，看 3D 方塊怎麼轉。</p>` : '') +
     (lv.grid ? gridHTML(lv) + `<p class="goal">按任何一格看示範。小圖是從上面往下看，已經擺好位置。</p>` : '') +

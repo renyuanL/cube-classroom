@@ -123,3 +123,4 @@ button[aria-pressed=true][data-know],button[aria-pressed=true][data-timer]{backg
 .shot{display:flex;align-items:center;gap:16px;margin:0;background:var(--soft);border-radius:12px;padding:14px 16px}.shot svg{flex:none;width:132px}.shot b{display:block}
 #loose{display:grid;gap:12px}
 @media(pointer:coarse){.mouse{display:none}}
+.pairs{display:grid;grid-template-columns:auto 1fr}.insert{border-collapse:collapse;width:100%;font-size:15px}.insert th,.insert td{text-align:center;padding:8px 6px;border-bottom:1px solid var(--soft);white-space:nowrap}.insert tr>:first-child{text-align:start;padding-left:0}.insert th small{display:block;font-weight:400;color:var(--mute)}

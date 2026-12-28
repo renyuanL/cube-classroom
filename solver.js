@@ -146,14 +146,17 @@ const Lesson = (() => {
         const c = C.pieceAt(s, p), side = at(p, sideOf(p)), up = at(p, 'U');
         step(3, `放進${C.zh(side + up)}邊塊`, '', [c], (go, st) => {
           bring(go, 'y', () => C.sort(mid('F') + mid('R')) === c, '把它的家轉到右前方');
-          const right = mid('F') === side; // 邊塊側面的顏色屬於前面，就從前面往右插；屬於右面，就從右面往左插
-          bring(go, 'U', () => where(c) === (right ? 'UF' : 'UR'), `對準${C.zh(side)}色中心`);
-          st.see = `它的家在${C.zh(side)}色和${C.zh(up)}色中心之間，先把家轉到右前方。邊塊側面是${C.zh(side)}色，對準${C.zh(side)}色中心後會停在${right ? '前面，所以往右插' : '右面，所以往左插'}。`;
+          const right = mid('R') === up; // 朝上的顏色屬於右面就右插（擺到 10），屬於前面就左插（擺到 4）
+          const before = st.parts.length;
+          bring(go, 'U', () => where(c) === (right ? 'UF' : 'UR'), `${right ? '擺到前面' : '擺到右面'}，側面對準${C.zh(side)}色中心`);
+          if (st.parts.length > before) st.parts[before].to = [right ? 10 : 4];
+          st.see = `它的家在${C.zh(side)}色和${C.zh(up)}色中心之間，先把家轉到右前方。這時看邊塊朝上的顏色：${C.zh(up)}色和${right ? '右面' : '前面'}的中心相同，所以用${right ? '右插，先擺到前面' : '左插，先擺到右面'}。`;
           go(right ? `右插 ${ALG.right}` : `左插 ${ALG.left}`, right ? ALG.right : ALG.left);
         });
       } else {
         const c = C.pieceAt(s, MID_E.find(q => !solvedAt(q)));
-        step(3, `先取出${C.zh(c)}邊塊`, '上層的邊塊都有黃色，表示要找的邊塊卡在中層。做一次「右插」把它換出來。', [c], go => {
+        const home = [...where(c)].every(f => c.includes(mid(f))); // 位置對，只是兩個顏色裝反
+        step(3, `先取出${C.zh(c)}邊塊`, home ? '它已經在家，但兩個顏色裝反了。先做一次「右插」帶到上層，轉 U2，再做一次「右插」就會翻正。' : '上層的邊塊都有黃色，表示要找的邊塊卡在中層。做一次「右插」把它換出來。', [c], go => {
           bring(go, 'y', () => where(c) === 'FR', '把它轉到右前方'); go(`右插 ${ALG.right}`, ALG.right);
         });
       }
