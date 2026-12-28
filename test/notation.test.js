@@ -15,8 +15,17 @@ bad('(R U) 2', /空白/); bad('(R U)^', /次數/); bad("(R U)^(-1)'", /不能寫
 for (let i = 0; i < 300; i++) { const a = C.scramble(8).join(' '); assert(C.isSolved(C.apply(C.SOLVED, C.expand(`(${a} x)^3 (${a} x)^(-3)`)))); }
 // 命名與註解
 is("A = R U R' U'\nA", S); is("A= \" R U R' \"\nB= \" A U2 A-\"\nB  # 執行這行", "R U R' U2 R U' R'"); is("A = R U # 註解\n# 整行註解\nA^2 (A)'", "R U R U R' U'");
-is('A = R U\nA^(-1) A-2', "U' R' U' R' U' R'"); is('公式1 = R\n公式1 U', 'R U'); is('B = B U\nB', 'B U'); is('A = R\nA = A U\nA', 'R U'); is('A = R U', ''); is('(R U\nF)^2', 'R U F R U F'); is("Ａ＝R\nＡ", 'R'); is("'''\nR\n'''", 'R'); is('R U # (', 'R U'); is('AB = R\nA = U\nAB A', 'R U');
+is('A = R U\nA^(-1) A-2', "U' R' U' R' U' R'"); is('公式1 = R\n公式1 U', 'R U'); is('B = B U\nB', 'B U'); is('A = R\nA = A U\nA', 'R U'); is('A = R U', ''); is('(R U\nF)^2', 'R U F R U F'); is("Ａ＝R\nＡ", 'R'); is('R U # (', 'R U'); is('AB = R\nA = U\nAB A', 'R U');
 bad("A = R U\nA'", /第 2 行.*\(A\)'/); bad('A = R\nA2', /A\^2/); bad('A = ', /沒有內容/); bad('R2 = U', /是轉法/); bad('1a = U', /不能當名稱/); bad('A', /先寫 A/); bad('foo', /還沒有定義/); bad('A\nA = R', /第 1 行/); bad('A = "R U', /引號/); bad('R = U F\nRU', /空白分開/); bad("B = U\nB'", /名稱/);
+// 多行註解：和 Python 一樣用 ''' 或 """ 包起來；行號不變；R''' 仍是轉法
+is("'''\nR U = ( 不執行\n# 也不執行\n'''\nF", 'F'); is("R ''' 說明 ''' U", 'R U'); is('"""\nR\n""" U', 'U'); is("A = R U ''' 名稱\n的說明 '''\nA", 'R U'); is("R'''", "R'"); is("(R U)'''", "R' U'"); is("# '''\nR", 'R'); is("'''用 U' 開頭''''\nR", 'R'); is("‘‘‘\nU\n’’’\nR", 'R'); is("''''''\nR", 'R');
+bad("R\n'''\nU", /第 2 行.*沒有關上/); bad("'''\n\n'''\nR\nQ", /第 4 行/);
+// 口訣
+const L = require('../solver.js'), K = require('../course.js');
+for (const c of K.LEVELS.find(l => l.kind === 'review').cases) assert.deepEqual(C.expand(c.chant), C.expand(c.alg), c.id);
+is('去 勾 回 左勾', S); is('去勾回左勾', S); is('右(去 勾 回) 左勾', S); is('左(去勾回)勾', "L' U' L U"); is('右F(去 勾 回)', "F U F'"); is('左F(去 勾 回)', "F' U' F"); is('右r(去勾回)', "r U r'"); is('左F去 去', "F' R"); is('左 F (去 右(勾 去) 回)', "F' U R F"); is('勾 勾', 'U2'); is('左(回回)', 'L2'); is('勾勾勾', 'U2 U'); is('左勾勾', 'U2'); is('左勾 勾', "U' U"); is('勾2', 'U2'); is('去^3', 'R R R'); is('去 (去勾)²', 'R R U R U'); is("(去勾)^(-1)", "U' R'"); is('左(勾 去)^2', "U' L' U' L'"); is('壓 去勾回 左(勾壓)', L.ALG.cross.replace(/[()]/g, ''));
+is("去勾回 = R U R'\n去勾回 去勾回-", "R U R' R U' R'"); is("去勾回 = R U R'\n左(去勾回)", "L' U' L"); is('右組 = 勾去勾回\n右組', "U R U R'"); is('去 R 左勾 y', "R R U' y");
+bad('右', /後面要接/); bad('左 R', /後面要接/); bad('左(勾', /沒有關上/); bad('左()', /沒有轉法/); bad('去推回', /還沒有定義/);
 // 寬轉和中層轉
 for (const [a, b] of [['r', "L x"], ['l', "R x'"], ['u', 'D y'], ['d', "U y'"], ['f', 'B z'], ['b', "F z'"], ['M', "R L' x'"], ['E', "U D' y'"], ['S', "F' B z"], ['r2 M2', 'R2'], ["r M", 'R']]) assert.equal(C.apply(C.SOLVED, C.expand(`F2 L ${a}`)).join(''), C.apply(C.SOLVED, C.expand(`F2 L ${b}`)).join(''), a);
 is("(r U R' U')'", "r' U' R U"); is('M2 U', 'M2 U');

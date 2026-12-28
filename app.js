@@ -904,13 +904,17 @@ function cardsHTML() {
     `<li><button data-demo="${i}" aria-pressed="${course.mode === 'demo' && course.pick === i}">${thumb(i)}<span><b>${c.id}${learned.has(c.id) ? ' ✓' : ''}</b><code>${c.alg}</code>${c.alts.map(a => `<small>或 ${a}</small>`).join('')}</span></button></li>`).join('')}</ul></section>`).join('');
 }
 // 總複習：每條公式一張卡。遮住公式時，先自己背，再按一下對答案
-let veiled = false; const peeked = new Set();
+let veiled = false, chanting = true; const peeked = new Set(); // chanting：顯示口訣
+const CHANT_HELP = `<details class="chant"><summary>口訣怎麼唸</summary><div><p>「右、左」是手，沒寫就是右手。平常右手握右層 R，左手握左層 L。右手的去、勾、壓都是順時針，左手的都是逆時針，「回」就是把「去」轉回來。</p>
+  <div class="scroll"><table class="insert"><thead><tr><th>手</th>${[...'去回勾壓'].map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${['右', '左', '左F', '右F'].map(h => `<tr><th>${h}</th>${[...'去回勾壓'].map(c => `<td>${h[1] && c === '壓' ? '' : Cube.expand(h + c)[0]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <p>手握的不是平常那一層時，在後面加註層名，例如「左F」是左手握前層。右、左只管緊接的一個字或一個括號。連說兩次「勾勾」就是 U2。</p><p>倒著做時從後面唸回來，去和回互換，勾和壓換手。口訣也可以直接輸入「照公式轉」。</p></div></details>`;
 function reviewHTML() {
   return `<div class="row back"><h3>${veiled ? '先背出來，再按一下對答案' : '7 條公式'}</h3><button data-veil aria-pressed="${veiled}">${veiled ? '顯示全部公式' : '遮住公式，考考自己'}</button></div>
+    <div class="row"><button data-chant aria-pressed="${chanting}">${chanting ? '隱藏口訣' : '顯示口訣'}</button></div>${chanting ? CHANT_HELP : ''}
     <ol class="review">${level().cases.map((c, i) => { const hide = veiled && !peeked.has(i), s = ready(examples[i]);
       return `<li${course.mode === 'demo' && course.pick === i ? ' class="on"' : ''}><div class="row back"><h4>${i + 1}. ${c.id}<small>第 ${LEVELS.findIndex(l => l.stage === c.stage) + 1} 關</small></h4><button data-know="${i}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button></div>
       <div class="when">${c.view ? topView(s, c.view === 'top') : isoView(s, null, [examples[i].steps[0].focus[0]])}<div><p>${c.see}</p><dl>${c.use.map(([a, b]) => `<div><dt>${a}</dt><dd>${hide && /[RUFL]'/.test(b) ? '倒著做' : b}</dd></div>`).join('')}</dl></div></div>
-      ${hide ? `<button class="alg" data-peek="${i}">按一下看公式</button>` : `<p class="alg"><code>${c.show || c.alg}</code></p><p class="tip"><b>記法</b>${c.tip}</p>`}
+      ${hide ? `<button class="alg" data-peek="${i}">按一下看公式</button>` : `<p class="alg"><code>${c.show || c.alg}</code>${chanting ? `<span class="say">${c.chant}</span>` : ''}</p><p class="tip"><b>記法</b>${c.tip}</p>`}
       <div class="row"><button data-demo="${i}">看示範</button><button data-pool="${i}">練這一條</button></div></li>`; }).join('')}</ol>`;
 }
 function poolDrill() {
@@ -1072,6 +1076,7 @@ $('p-course').onclick = async e => {
   if (act === 'auto') { if (drill.auto) drill.auto = false; else showMe(); return; }
   if (animating || drill?.auto || running) return;
   if (b.dataset.timer) { timerAct(b.dataset.timer); return; }
+  if ('chant' in b.dataset) { chanting = !chanting; drawCourse(); $('cards').querySelector('[data-chant]').focus({ preventScroll: true }); save(); return; }
   if ('veil' in b.dataset) { veiled = !veiled; peeked.clear(); drawCourse(); return; }
   if (b.dataset.peek) { peeked.add(+b.dataset.peek); drawCourse(); $('cards').querySelectorAll('.review>li')[b.dataset.peek].querySelector('[data-demo]').focus({ preventScroll: true }); return; }
   if (l) { openLevel(+l); scrollTo(0, 0); }
@@ -1107,6 +1112,7 @@ function readTrack(t, c) {
   at.level = c.level; at.done = (Array.isArray(c.done) ? c.done : []).filter(i => levels[i]); TRACKS[t].resume = c.drill;
 }
 function readExtra(d) {
+  chanting = d.chanting !== false;
   for (const id of Array.isArray(d.learned) ? d.learned : []) learned.add(String(id));
   times = (Array.isArray(d.times) ? d.times : []).filter(r => Number.isFinite(r?.t) && r.t > 0).map(r => ({ t: r.t, pen: ['+2', 'DNF'].includes(r.pen) ? r.pen : '', s: String(r.s || '') })).slice(-500);
 }
@@ -1292,7 +1298,7 @@ addEventListener('keydown', e => {
 });
 const KEY = 'cube-trainer-1';
 const PLAN = 5; // 教學步驟改版時加 1：舊進度的步數對不上，就從當時的方塊狀態重新安排
-const snap = () => ({ plan: PLAN, tab, formula: toldFor(tab === 'learn' && lesson ? lesson.start : inCourse() ? kept : state), state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, leap, layers, found: found && { ...found, job: undefined }, course_: snapTrack('course'), speed_: snapTrack('speed'), speedv: 2, learned: [...learned], times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
+const snap = () => ({ plan: PLAN, tab, formula: toldFor(tab === 'learn' && lesson ? lesson.start : inCourse() ? kept : state), state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, leap, layers, found: found && { ...found, job: undefined }, course_: snapTrack('course'), speed_: snapTrack('speed'), speedv: 2, learned: [...learned], chanting, times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
 function save() { if (tab === 'free') note(); try { localStorage.setItem(KEY, JSON.stringify(snap())); } catch { /* 無法保存時照常使用 */ } }
 function boot(d) {
   if (!d?.state) try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }

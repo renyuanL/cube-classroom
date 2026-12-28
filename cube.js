@@ -58,6 +58,10 @@ const Cube = (() => {
   const MAX_POWER = 999, MAX_LENGTH = 10000;
   const flip = m => invert(m);
   // vars：目前已定義的名稱 → 轉法陣列。名稱優先於轉法。
+  // 口訣（呂仁園設計）：右、左是手。右手的去、勾、壓都是順時針，左手的都是逆時針；「回」把「去」轉回來。
+  // 平常右手握 R、左手握 L；握別層時在手的後面加註，例如 左F(勾 去 勾 回)。手只管緊接的一個字或一個括號，沒寫就是右手。
+  const CHANT = '去回勾壓', HAND = { 右: { left: false, grip: 'R' }, 左: { left: true, grip: 'L' } };
+  const spoken = (c, hand) => (c === '勾' ? 'U' : c === '壓' ? 'F' : hand.grip) + ((c === '回') !== hand.left ? "'" : '');
   function sequence(t, vars) {
     let i = 0;
     const space = () => { while (/\s/.test(t[i] || '')) i++; };
@@ -82,7 +86,13 @@ const Cube = (() => {
       const once = p.back ? body.map(flip).reverse() : p.dash ? body.map(flip) : body;
       for (let k = 0; k < p.n; k++) for (const m of once) out.push(m);
     }
-    function list(depth) {
+    // 讀一個口訣字。連說兩次（勾勾）就是轉半圈
+    function chant(hand, out, one) { // one：前面直接寫了手，只管緊接的一個字，所以隔著空白的不算連說
+      const c = t[i++]; let m = spoken(c, hand); const from = i; if (!one) space();
+      if (t[i] === c && !/^\s*['^\d-]/.test(t.slice(i + 1))) { i++; m = m[0] + '2'; } else { i = from; if (t[i] === '2' && !/\d/.test(t[i + 1] || '')) { m = m[0] + '2'; i++; } }
+      repeat([m], power(), out);
+    }
+    function list(depth, hand = HAND.右) {
       const out = [];
       for (space(); i < t.length; space()) {
         const c = t[i];
@@ -90,7 +100,7 @@ const Cube = (() => {
         i++;
         if (c === '(') {
           if (depth > 100) throw new Error('括號包太多層了。');
-          const body = list(depth + 1);
+          const body = list(depth + 1, hand);
           if (t[i] !== ')') throw new Error('有一個左括號「(」沒有關上。');
           if (!body.length) throw new Error('括號裡面沒有轉法。');
           i++; repeat(body, power(), out); continue;
@@ -98,14 +108,23 @@ const Cube = (() => {
         // 名稱：盡量往後讀完整個字；不是已定義的名稱，才一個字母一個字母當轉法
         const word = /[\p{L}_][\p{L}\p{N}_]*/uy; word.lastIndex = i - 1;
         const name = word.exec(t)?.[0];
-        if (name && vars.has(name)) {
+        if (name && vars.has(name) && !(hand !== HAND.右 && /^[去回勾壓]+$/.test(name))) { // 指定了手，就照口訣唸
           i += name.length - 1;
           if (t[i] === "'") throw new Error(`${name} 是你取的名稱，不能直接寫 ${name}'。每步反向請寫 (${name})'，整段倒著做請寫 ${name}^(-1)。`);
           repeat(vars.get(name), power(), out); continue;
         }
         const base = name && [...vars.keys()].find(v => name.startsWith(v) && /^\d+$/.test(name.slice(v.length)));
         if (base) throw new Error(`${base} 是你取的名稱，不能寫成 ${name}。重複請寫 ${base}^${name.slice(base.length)}。`);
-        if (name && !/^[URFDLBMSErludfbxyz\d]+$/.test(name)) throw new Error(name.length > 1 || !/[A-Za-z]/.test(name) ? `「${name}」還沒有定義。請在前面加一行，例如 ${name} = R U R' U'。` : `看不懂「${name}」。可用的代號是 U R F D L B、M S E、小寫的 r l u d f b 和 x y z，或先寫 ${name} = … 來定義它。`);
+        if (name && !/^[URFDLBMSErludfbxyz\d右左去回勾壓]+$/.test(name)) throw new Error(name.length > 1 || !/[A-Za-z]/.test(name) ? `「${name}」還沒有定義。請在前面加一行，例如 ${name} = R U R' U'。` : `看不懂「${name}」。可用的代號是 U R F D L B、M S E、小寫的 r l u d f b 和 x y z，或先寫 ${name} = … 來定義它。`);
+        if (CHANT.includes(c)) { if (vars.has(c)) throw new Error(`${c} 是你取的名稱，和其他字之間請用空白分開：${name}。`); i--; chant(hand, out); continue; }
+        if (HAND[c]) {
+          const grip = /^\s*([URFDLBMSErludfb])(?=\s*[去回勾壓(])/.exec(t.slice(i)), now = { ...HAND[c], ...(grip ? { grip: grip[1] } : {}) }; if (grip) i += grip[0].length;
+          space();
+          if (t[i] === '(') { i++; const body = list(depth + 1, now); if (t[i] !== ')') throw new Error('有一個左括號「(」沒有關上。'); if (!body.length) throw new Error('括號裡面沒有轉法。'); i++; repeat(body, power(), out); }
+          else if (t[i] && CHANT.includes(t[i])) chant(now, out, true);
+          else throw new Error(`「${c}」後面要接 去、回、勾、壓，或一個括號，例如 ${c}勾、${c}(勾 去 勾 回)、${c}F(去 勾 回)。`);
+          continue;
+        }
         if (/[URFDLBMSErludfbxyz]/.test(c)) {
           if (vars.has(c)) throw new Error(`${c} 是你取的名稱，和其他代號之間請用空白分開：${name}。`);
           let base = c; if (t[i] === '2' && !/\d/.test(t[i + 1] || '')) { base += '2'; i++; } // R2 是一步，不是做兩次 R
@@ -119,16 +138,29 @@ const Cube = (() => {
   }
 
   // 整段文字，像一段小程式（規則與 cube-solver 相同）：
-  //   # 之後是註解；「名稱 = 序列」是定義，從下一行開始生效；其他行由上往下接起來執行，括號可以跨行。
+  //   # 之後是註解，'''…''' 或 """…""" 之間也是註解，可以換行；「名稱 = 序列」是定義，從下一行開始生效；其他行由上往下接起來執行，括號可以跨行。
   // 回傳 {moves 要執行的轉法, vars 名稱→轉法}。
+  function uncomment(text) { // 拿掉註解，保留換行，錯誤訊息的行號才會對
+    let out = '', i = 0;
+    while (i < text.length) {
+      const rest = text.slice(i, i + 3);
+      if (text[i] === '#') { while (i < text.length && text[i] !== '\n') i++; continue; }
+      if ((rest === "'''" || rest === '"""') && (!i || /\s/.test(text[i - 1]))) { // 前面要有空白，才不會和 R''' 混淆
+        const end = text.indexOf(rest, i + 3), n = text.slice(0, i).split('\n').length;
+        if (end < 0) throw new Error(`第 ${n} 行：註解 ${rest} 沒有關上，請在最後再加一個 ${rest}。`);
+        out += ' ' + text.slice(i, end).replace(/[^\n]/g, ''); i = end + 3; while (text[i] === rest[0]) i++; continue;
+      }
+      out += text[i++];
+    }
+    return out;
+  }
   function program(text) {
-    const lines = text.replace(/[’‘′`＇]/g, "'").replace(/[“”＂]/g, '"').replace(/（/g, '(').replace(/）/g, ')').replace(/[＾ˆ]/g, '^').replace(/[−–—－]/g, '-').replace(/＃/g, '#').replace(/＝/g, '=').replace(/\r\n?/g, '\n').split('\n');
+    const lines = uncomment(text.replace(/[’‘′`＇]/g, "'").replace(/[“”＂]/g, '"').replace(/（/g, '(').replace(/）/g, ')').replace(/[＾ˆ]/g, '^').replace(/[−–—－]/g, '-').replace(/＃/g, '#').replace(/＝/g, '=').replace(/\r\n?/g, '\n').replace(/²/g, '^2').replace(/³/g, '^3')).split('\n');
     const vars = new Map(), moves = []; let wait = [], first = 0;
     const at = (n, job) => { try { return job(); } catch (e) { throw new Error(lines.length > 1 ? `第 ${n + 1} 行：${e.message}` : e.message); } };
     const run = () => { const code = wait.join('\n'); wait = []; if (code.trim()) at(first, () => { for (const m of sequence(code, vars)) moves.push(m); if (moves.length > MAX_LENGTH) throw new Error(`展開後超過 ${MAX_LENGTH} 步，請縮短公式。`); }); };
     lines.forEach((raw, n) => {
-      const line = raw.split('#')[0], eq = line.indexOf('=');
-      if (/^\s*('''|\"\"\")\s*$/.test(line)) return;
+      const line = raw, eq = line.indexOf('=');
       if (eq < 0) { if (line.trim()) { if (!wait.length) first = n; wait.push(line); } return; }
       run();
       at(n, () => {

@@ -48,12 +48,14 @@
         <p id="seqmsg" role="status"></p>
         <div id="orders"></div>
         <p class="goal" id="seqnote"></p>
-        <details id="examples" open><summary>語法範例：括號、取名字、用 # 寫註解</summary>
+        <details id="examples" open><summary>語法範例：括號、取名字、註解、口訣</summary>
         <ul id="samples">
           <li><button type="button">(R U R' U')^5</button> 整段重複 5 次</li>
           <li><button type="button">(R U R' U')^(-1)</button> 倒著做回去，等於 U R U' R'</li>
           <li><button type="button">(R U R' U')'</button> 順序不變、每步反向，等於 R' U' R U</li>
           <li><button type="button" data-text="A = R U R' U'   # 替這四步取名叫 A&#10;C = A F A^(-1)  # 名稱可以再組合&#10;A^2 C           # 沒有 = 的行才會執行">A = R U R' U'</button> 命名、組合與註解</li>
+          <li><button type="button" data-text="'''&#10;這裡可以寫好幾行說明，&#10;不會執行。&#10;'''&#10;R U R' U'">''' 多行註解 '''</button> 兩個 ''' 之間都是註解，可以換行</li>
+          <li><button type="button" data-text="右(勾 去 勾 回) 左F(勾 去 勾 回)   # 右插">右(勾 去 勾 回) 左F(勾 去 勾 回)</button> 用口訣寫公式，左F 是左手握前層</li>
           <li><button type="button" id="mine">上層四條公式</button> 上十字、上全面、上邊角、上3邊</li>
         </ul></details></form>
       <p class="goal" id="freenote"></p>
