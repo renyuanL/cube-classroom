@@ -915,7 +915,7 @@ const twoWays = () => { const lv = level(); return lv.speed ? lv.set === 'f2l' |
 const chantsOf = alg => twoWays() ? Chant.both(alg) : [Chant.of(alg)].filter(Boolean);
 // 畫面上每一條公式後面接上口訣。單獨成行的放在下一行，夾在句子裡的放進括號
 function addChants(root) {
-  if (!chanting) { if (root.id === 'sheet') root.querySelectorAll('.say').forEach(e => e.remove()); return; } // 小抄只畫一次，其他每次重畫
+  if (root.id === 'sheet') root.querySelectorAll('.say').forEach(e => e.remove()); if (!chanting) return; // 小抄只畫一次，其他每次重畫
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), found = [];
   while (walk.nextNode()) { const n = walk.currentNode; if (!n.parentElement.closest('.say,.part h3,.chips,.iso,.top,.scr,#axis,.keys,h5')) found.push(n); }
   for (const n of found) {
@@ -952,7 +952,7 @@ function pasteFormula(id) {
   } else if (id === 'key') { text = `# ${Lesson.NAME[lv.key]}\n${lineOf(Lesson.ALG[lv.key])}`; start = before(examples[0], Lesson.ALG[lv.key]); }
   else {
     const left = id[0] === 'm', i = +id.slice(1), c = lv.cases[i], w = left ? Course.reword : x => x, alg = w(c.show || c.alg);
-    text = `# ${left ? `-(${c.id})` : c.name || c.id}${c.group ? `：${c.group}` : ''}\n${c.see ? `# ${w(c.see)}\n` : ''}${NAMED(alg)}${alg}${chanting ? `   # 口訣：${left ? c.left : c.chant || chantsOf(alg).join('　或　')}` : ''}${(c.alts || []).map(a => `\n# 其他寫法：${a}`).join('')}`;
+    text = `# ${left ? `-(${c.id})` : c.name || c.id}${c.group ? `：${c.group}` : ''}\n${c.see ? `# ${w(c.see)}\n` : ''}${NAMED(alg)}${alg}${chanting ? `   # 口訣：${left ? Chant.left(c) : c.chant ? Chant.card(c) : chantsOf(alg).join('　或　')}` : ''}${(c.alts || []).map(a => `\n# 其他寫法：${a}`).join('')}`;
     start = before(left ? Course.lefty(examples[i]) : examples[i], NAMED(alg) + alg);
   }
   if (start) { playing = false; playLog = []; drill = null; course.mode = 'read'; course.pick = -1; course.look = null; state = start.slice(); draw(); tell = '3D 方塊已經擺成可以做這條公式的樣子。'; }
@@ -967,7 +967,7 @@ $('textback').onclick = () => { $('seq').value = backText; backText = ''; $('tex
 function leftHTML(c, i, hide) {
   const w = Course.reword;
   return `<div class="lefty"><h5>左手版<code>-(${c.id})</code></h5><p>${w(c.see)}</p><dl>${c.use.map(([a, b]) => `<div><dt>${w(a)}</dt><dd>${hide && /[RUFL]'/.test(b) ? '倒著做' : w(b)}</dd></div>`).join('')}</dl>
-      ${hide ? '' : `<p class="alg"><code>${w(c.show || c.alg)}</code>${chanting ? `<span class="say">${c.left}</span>` : ''}</p>`}${c.pick ? `<p class="tip"><b>選哪一手</b>${c.pick}</p>` : ''}
+      ${hide ? '' : `<p class="alg"><code>${w(c.show || c.alg)}</code>${chanting ? `<span class="say">${Chant.left(c)}</span>` : ''}</p>`}${c.pick ? `<p class="tip"><b>選哪一手</b>${c.pick}</p>` : ''}
       <div class="row"><button data-demo="${i}" data-left>看左手示範</button><button data-pool="${i}" data-left>練左手版</button>${hide ? '' : PASTE('m' + i)}</div></div>`;
 }
 function reviewHTML() {
@@ -976,7 +976,7 @@ function reviewHTML() {
     <ol class="review">${level().cases.map((c, i) => { const hide = veiled && !peeked.has(i), s = ready(examples[i]);
       return `<li${course.mode === 'demo' && course.pick === i ? ' class="on"' : ''}><div class="row back"><h4>${i + 1}. ${c.id}<small>第 ${LEVELS.findIndex(l => l.stage === c.stage) + 1} 關</small></h4><button data-know="${i}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button></div>
       <div class="when">${c.view ? topView(s, c.view === 'top') : isoView(s, null, [examples[i].steps[0].focus[0]])}<div><p>${c.see}</p><dl>${c.use.map(([a, b]) => `<div><dt>${a}</dt><dd>${hide && /[RUFL]'/.test(b) ? '倒著做' : b}</dd></div>`).join('')}</dl></div></div>
-      ${hide ? `<button class="alg" data-peek="${i}">按一下看公式</button>` : `<p class="alg"><code>${c.show || c.alg}</code>${chanting ? `<span class="say">${c.chant}</span>` : ''}</p><p class="tip"><b>記法</b>${c.tip}</p>`}
+      ${hide ? `<button class="alg" data-peek="${i}">按一下看公式</button>` : `<p class="alg"><code>${c.show || c.alg}</code>${chanting ? `<span class="say">${Chant.card(c)}</span>` : ''}</p><p class="tip"><b>記法</b>${c.tip}</p>`}
       <div class="row"><button data-demo="${i}">看示範</button><button data-pool="${i}">練這一條</button>${hide ? '' : PASTE('c' + i)}</div>${lefts ? leftHTML(c, i, hide) : ''}</li>`; }).join('')}</ol>`;
 }
 function poolDrill() {
@@ -1158,7 +1158,7 @@ function drawCourse() {
   $('cards').innerHTML = !library() || course.mode === 'drill' ? '' : lv.kind === 'review' ? reviewHTML() : cardsHTML(); $('sheet').hidden = !!lv.speed || lv.kind === 'review';
   if (course.mode === 'demo') { drawBar(); if (pos < lesson.flat.length) drawSay(lesson.flat[pos].move); }
   for (const id of ['level', 'drill', 'cards', 'sheet']) addChants($(id));
-  { const b = document.querySelector('[data-chant]'); b.textContent = chanting ? '隱藏口訣' : '顯示口訣'; b.setAttribute('aria-pressed', chanting); $('chanthelp').hidden = !chanting || !['level', 'drill', 'cards'].some(id => $(id).querySelector('.say')); }
+  { const b = document.querySelector('[data-chant]'); b.textContent = chanting ? '隱藏口訣' : '顯示口訣'; b.setAttribute('aria-pressed', chanting); $('chantstyle').hidden = !chanting; $('chantstyle').querySelectorAll('button').forEach(e => e.setAttribute('aria-checked', e.dataset.style === Chant.style)); $('chanthelp').hidden = !chanting || !['level', 'drill', 'cards'].some(id => $(id).querySelector('.say')); }
   paint();
 }
 function demoHTML() {
@@ -1195,6 +1195,7 @@ $('p-course').onclick = async e => {
   if (animating || drill?.auto || running) return;
   if (b.dataset.timer) { timerAct(b.dataset.timer); return; }
   if ('chant' in b.dataset) { chanting = !chanting; drawCourse(); save(); return; }
+  if (b.dataset.style) { Chant.style = b.dataset.style; drawCourse(); save(); return; }
   if (b.dataset.paste) { pasteFormula(b.dataset.paste); return; }
   if ('lefts' in b.dataset) { lefts = !lefts; drawCourse(); $('cards').querySelector('[data-lefts]').focus({ preventScroll: true }); save(); return; }
   if ('veil' in b.dataset) { veiled = !veiled; peeked.clear(); drawCourse(); return; }
@@ -1233,7 +1234,7 @@ function readTrack(t, c) {
   at.level = c.level; at.done = (Array.isArray(c.done) ? c.done : []).filter(i => levels[i]); TRACKS[t].resume = c.drill;
 }
 function readExtra(d) {
-  chanting = d.chanting !== false; lefts = d.lefts !== false;
+  chanting = d.chanting !== false; Chant.style = d.chantstyle; lefts = d.lefts !== false;
   for (const id of Array.isArray(d.learned) ? d.learned : []) learned.add(String(id));
   times = (Array.isArray(d.times) ? d.times : []).filter(r => Number.isFinite(r?.t) && r.t > 0).map(r => ({ t: r.t, pen: ['+2', 'DNF'].includes(r.pen) ? r.pen : '', s: String(r.s || '') })).slice(-500);
 }
@@ -1419,7 +1420,7 @@ addEventListener('keydown', e => {
 });
 const KEY = 'cube-trainer-1';
 const PLAN = 5; // 教學步驟改版時加 1：舊進度的步數對不上，就從當時的方塊狀態重新安排
-const snap = () => ({ plan: PLAN, tab, formula: toldFor(tab === 'learn' && lesson ? lesson.start : inCourse() ? kept : state), state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, leap, layers, found: found && { ...found, job: undefined }, course_: snapTrack('course'), speed_: snapTrack('speed'), speedv: 2, learned: [...learned], chanting, lefts, times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
+const snap = () => ({ plan: PLAN, tab, formula: toldFor(tab === 'learn' && lesson ? lesson.start : inCourse() ? kept : state), state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, leap, layers, found: found && { ...found, job: undefined }, course_: snapTrack('course'), speed_: snapTrack('speed'), speedv: 2, learned: [...learned], chanting, chantstyle: Chant.style, lefts, times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
 function save() { if (tab === 'free') note(); try { localStorage.setItem(KEY, JSON.stringify(snap())); } catch { /* 無法保存時照常使用 */ } }
 function boot(d) {
   if (!d?.state) try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }

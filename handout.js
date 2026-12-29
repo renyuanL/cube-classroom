@@ -70,6 +70,7 @@ const Handout = (() => {
   }
   // 口訣規則：總複習的公式卡和講義共用
   const chantRules = () => `<p>「+」是右手，「-」是左手，要緊接在字或括號前面。開頭的「+」可以省略，「-」的後面換回右手時要寫出來。</p>
+    <p>勾、壓的反向有兩種寫法，轉法完全相同。<b>標準寫法 勾'</b> 比較短，適合讀和背，「-」只留給左層和整段照鏡子；<b>指法寫法 -勾</b> 看得出這一下用左手，適合練指法。去的反向一律寫 回。</p>
     <div class="scroll"><table class="insert"><thead><tr><th>字</th><th>繞哪一軸</th><th>+ 右手</th><th>- 左手</th><th>換一層</th></tr></thead><tbody>${[['去', 'x', '去r', '去M'], ['回', 'x', '回r', '回M'], ['勾', 'y', '勾u', '勾D'], ['壓', 'z', '壓f', '壓B']].map(([c, axis, ...more]) => `<tr><th>${c}</th><td>${axis}</td><td>${Cube.expand(c)[0]}</td><td>${Cube.expand('-' + c)[0]}</td><td>${more.map(x => `${x} = ${Cube.expand(x)[0]}`).join('，')}</td></tr>`).join('')}</tbody></table></div>
     <p>「回」把「去」轉回來，「勾勾」就是 U2。勾、壓的左手和右手方向相反；去、回的左右手方向相同，只是換一邊，所以 -去 是 L'，和 去' 不一樣。</p>
     <p>字的後面緊接「'」就是反向，中間不能有空白，而且只管前面那一個字：去' 等於 回，勾' 等於 -勾，壓' 等於 -壓，-去' 等於 -回。</p>
@@ -81,7 +82,7 @@ const Handout = (() => {
     const lv = Course.LEVELS.find(l => l.kind === 'review'), w = Course.reword, line = '<span class="blank"></span>';
     const block = (c, left) => { const t = left ? w : x => x;
       return `<p>${t(c.see)}</p><dl>${c.use.map(([a, b]) => `<div><dt>${t(a)}</dt><dd>${o.blank && /[RUFL]'/.test(b) ? '倒著做' : t(b)}</dd></div>`).join('')}</dl>
-        <p class="alg">${o.blank ? line : code(t(c.show || c.alg))}${o.chant ? o.blank ? line : `<span>${left ? c.left : c.chant}</span>` : ''}</p>`; };
+        <p class="alg">${o.blank ? line : code(t(c.show || c.alg))}${o.chant ? o.blank ? line : `<span>${left ? Chant.left(c) : Chant.card(c)}</span>` : ''}</p>`; };
     return `<h2 class="part">公式總表</h2><p class="goal">${o.blank ? '看情形，把公式默寫在線上。' : lv.goal}</p><ol class="sheet">${lv.cases.map((c, i) => `<li><h3>${tick}${i + 1}. ${c.id}</h3><div class="when">${v.thumb(lv, c)}<div>${block(c)}</div></div>
       ${o.blank ? '' : `<p class="tip"><b>記法</b> ${c.tip}</p>`}${o.left ? `<div class="left"><b>左手版　-(${c.id})</b>${block(c, true)}</div>` : ''}${o.left && c.pick ? `<p class="tip"><b>選哪一手</b> ${c.pick}</p>` : ''}</li>`).join('')}</ol>${o.chant && !o.blank ? chantHelp() : ''}`;
   }
