@@ -154,7 +154,7 @@ const Cube = (() => {
           let base = c; if (t[i] === '2' && !/\d/.test(t[i + 1] || '')) { base += '2'; i++; } // R2 是一步，不是做兩次 R
           else if (/[\d-]/.test(t[i] || '')) throw new Error(`看不懂「${c}${t[i]}」。單步要重複或取逆，請寫 ${c}^3 或 ${c}'。`);
           repeat([base], power(), out);
-        } else throw new Error(/\d/.test(c) ? `「${c}」前面不能有空白，次數要緊接在括號後面。` : `看不懂「${c}」。可用的代號是 U R F D L B、M S E、小寫的 r l u d f b 和 x y z。`);
+        } else throw new Error(c === "'" ? "「'」要緊接在字或代號後面，中間不能有空白，例如 勾'、R'。" : /\d/.test(c) ? `「${c}」前面不能有空白，次數要緊接在括號後面。` : `看不懂「${c}」。可用的代號是 U R F D L B、M S E、小寫的 r l u d f b 和 x y z。`);
       }
       return out;
     }

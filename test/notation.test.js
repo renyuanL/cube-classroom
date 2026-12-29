@@ -47,4 +47,8 @@ for (let i = 0; i < 400; i++) {
   const m = C.scramble(1 + i % 12); if (i % 3 === 0) m.push('xyz'[i % 9 / 3]);
   let s = C.SOLVED, n = 0; do { s = C.apply(s, m); n++; } while (s.join('') !== C.SOLVED.join('')); assert.equal(C.order(m).order, n, m.join(' '));
 }
+// 字後面的 ' 只管前一個字，不能隔空白
+for (const [a, b] of [["去 -勾 +回 -壓", "去 勾' 去' 壓'"], ["去 -勾 +回 -壓", "去 勾- 去- 壓-"], ["-勾", "勾'"], ["-壓", "壓'"], ["去'", "回"], ["-去'", "-回"], ["去勾'回", "R U' R'"], ["-(去勾'回)", "L' U L"], ["勾D'", "D"]]) assert.deepEqual(C.expand(a), C.expand(b), a);
+assert.notDeepEqual(C.expand("-去"), C.expand("去'"));
+for (const bad of ["去勾 '回", "R '"]) assert.throws(() => C.expand(bad), /中間不能有空白/, bad);
 console.log('公式語法測試通過');
