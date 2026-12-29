@@ -69,4 +69,8 @@ console.log(`${n} 題全部正確，最慢 ${slow} 毫秒`);
     });
   }
   for (const full of [false, true]) assert.equal(S.solve(C.SOLVED, full).steps.length, 0);
-  console.log(`進階解法 ${N} 組全部還原；平均 新手 ${sum.map(v => (v / N).toFixed(0)).join('、進階 ').replace(/、進階 (\d+)$/, '、完整公式 $1')} 步，最多 ${max} 步，取出卡住的塊 ${out} 次，最慢 ${slowest.toFixed(0)} 毫秒`); }
+  // 三軸對稱：每一條等式兩邊轉出來的方塊相同
+{ const id = [...Array(54).keys()], st = t => C.apply(id, C.expand(t)).join(), { same, far } = S.LEVELS[0].axis;
+  for (const [a, b] of [...same, ...far]) assert.equal(st(a), st(b), a);
+  assert.equal(st("x y 去勾去'勾' y' x'"), st("勾壓勾'壓'")); }
+console.log(`進階解法 ${N} 組全部還原；平均 新手 ${sum.map(v => (v / N).toFixed(0)).join('、進階 ').replace(/、進階 (\d+)$/, '、完整公式 $1')} 步，最多 ${max} 步，取出卡住的塊 ${out} 次，最慢 ${slowest.toFixed(0)} 毫秒`); }

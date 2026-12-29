@@ -1029,6 +1029,32 @@ const insertHTML = () => `<div class="alg pairs"><b>右組</b><code>U R U R'</co
   <h3>看朝上的顏色</h3><p class="goal">數字是 3D 方塊上的位置號碼，2 就是要放進去的位置。後四欄是做公式前先轉的 U。</p>
   <div class="scroll"><table class="insert"><thead><tr><th>朝上的顏色</th><th>公式</th><th>在 10<small>前</small></th><th>在 4<small>右</small></th><th>在 6<small>後</small></th><th>在 8<small>左</small></th></tr></thead><tbody>
   <tr><th>和右面同色</th><td><b>右插</b></td><td>直接做</td><td>U</td><td>U2</td><td>U'</td></tr><tr><th>和前面同色</th><td><b>左插</b></td><td>U'</td><td>直接做</td><td>U</td><td>U2</td></tr></tbody></table></div>`;
+// 三軸對稱：去、勾、壓繞著 x、y、z，轉整顆就能互換。每一列都可以在 3D 方塊上看
+const axisHTML = ({ same, far }) => {
+  const table = list => `<div class="scroll"><table class="insert axis"><tbody>${list.map(([a, b, why]) => `<tr><th><code>${a} = ${b}</code></th><td>${why}</td><td><button data-axis="${a}|${b}" aria-label="看示範：${a} 等於 ${b}">看示範</button></td></tr>`).join('')}</tbody></table></div>`;
+  return `<details class="chant" id="axis"><summary>延伸：三軸對稱</summary><div>
+    <p>「去、勾、壓」分別繞著 x、y、z 三個軸轉，也就是 R、U、F。先轉整顆方塊，轉一層，再把整顆轉回來，就會變成另一個字：</p>${table(same)}
+    <p>這三條其實是同一條。把「去→勾→壓→去」和「x→y→z→x」一起往前推一格，上一條就變成下一條，所以只要記一條。</p>
+    <h3>轉三分之一圈</h3><p>捏住右上前的角塊，把整顆方塊轉三分之一圈，上面會到右面、右面到前面、前面到上面。寫成公式就是 x y。</p><div class="row"><button data-axis="x y">看 x y</button></div>
+    <p>整條公式也能這樣換軸。把每個字往前推一格，去勾去'勾' 就變成 勾壓勾'壓'，也就是 U F U' F'，效果相同，只是換了方向。</p>
+    <h3>換到對面那一層</h3><p>反方向推的時候，會轉到對面那一層，字也要加上「'」。加「'」和換層總是一起出現。</p>${table(far)}
+    <p>不論整顆方塊怎麼轉，24 種擺法裡都沒有一種能把右手的公式變成左手的。照鏡子是另一種對稱，所以口訣才需要「-」。</p>
+    <p id="axissay" role="status">按「看示範」，看 3D 方塊怎麼轉。</p></div></details>`;
+};
+// 從完成的方塊做一次等式左邊，再做右邊的反向；回到完成的樣子，就表示兩邊相同
+async function showAxis(text) {
+  if (course.mode !== 'read' || animating || running) return;
+  const [left, right] = text.split('|'), log = playLog = [], here = tab, told = t => { if ($('axissay')) $('axissay').textContent = t; };
+  const rest = ms => calm.matches ? 0 : new Promise(r => setTimeout(r, ms)), same = () => playLog === log && tab === here;
+  const turn = async word => { for (const m of Cube.expand(word)) { if (!same()) return false; log.push(m); await animate(m, 600); } await rest(500); return same(); };
+  state = clean(); paint(); drawLoose(); running = true; drawRuns();
+  try {
+    for (const w of left.split(' ')) { const m = Cube.expand(w)[0]; told(`${left}：現在做 ${w === m ? w : `${w}（${m}）`}，${say(m)}。`); if (!await turn(w)) return; }
+    if (!right) return told('上面到了右面，右面到了前面，前面到了上面。右上前的角塊沒有離開原位。');
+    const back = `(${right})'`; told(`做完了。現在反過來做 ${Cube.expand(back)[0]}，如果回到完成的樣子，就表示左邊等於 ${right}。`); await rest(1200); if (!same() || !await turn(back)) return;
+    log.length = 0; told(Cube.isSolved(state) ? `回到完成的樣子了，所以 ${left} = ${right}。` : '結果不同。');
+  } finally { running = false; drawRuns(); if (tab === here) drawLoose(); save(); }
+}
 /* ── 列印講義 ── claude.ai 的網頁不能叫出列印視窗，所以改成下載一份講義網頁，打開後再列印；直接開檔案時就開新分頁 */
 const handoutView = {
   say, color: COLOR, get hold() { return holdText(clean()); }, shot: lv => shotHTML(lv.stage, lv.picture),
@@ -1068,6 +1094,7 @@ function drawCourse() {
     (lv.insert ? insertHTML() : '') +
     (lv.parts ? `<ul class="cases">${lv.parts.map(([a, b], i) => `<li><button data-part="${i}" aria-pressed="${course.mode === 'read' && course.pick === i}"><span><b>${a}</b>${b}</span></button></li>`).join('')}</ul>` : '') +
     (lv.moves ? `<div class="chips">${lv.moves.map(m => `<button data-try="${m}" aria-label="${m}，${say(m)}">${m}</button>`).join('')}</div><p id="trysay" class="goal" role="status">按一下，看 3D 方塊怎麼轉。</p>` : '') +
+    (lv.axis ? axisHTML(lv.axis) : '') +
     (lv.grid ? gridHTML(lv) + `<p class="goal">按任何一格看示範。小圖是從上面往下看，已經擺好位置。</p>` : '') +
     (cases ? `<h3>${lv.grid ? '角塊在槽裡' : '看示範'}</h3>${lv.view ? '<p class="goal">小圖是從上面往下看，已經擺成可以做公式的樣子，下方是前面。</p>' : lv.set === 'f2l' ? `<p class="goal">小圖${lv.pair && lv.cases.some(c => c.diff && !lv.grid) ? '有的從右前方看，有的從上面往下看，都' : '是從右前方看，'}已經擺成可以做公式的樣子。</p>` : ''}<ul class="cases">${cases}</ul>` : '');
   $('drill').innerHTML = lv.kind === 'timer' ? timerHTML() : course.mode === 'demo' ? demoHTML() : course.mode === 'drill' ? drillHTML() : library() ? poolHTML() : `<div class="row"><button class="main" data-round="0">${lv.kind === 'final' ? '開始挑戰' : '開始練習'}</button></div>`;
@@ -1122,6 +1149,7 @@ $('p-course').onclick = async e => {
   else if (know) { const id = level().cases[know].id; if (!learned.delete(id)) learned.add(id); const all = level().cases.every(c => learned.has(c.id)), k = course.done.indexOf(course.level); if (all && k < 0) course.done.push(course.level); if (!all && k >= 0) course.done.splice(k, 1); drawCourse(); save(); }
   else if (turn) drillTurn(turn);
   else if (part) { if (course.mode !== 'read') { course.mode = 'read'; course.look = null; drill = null; playLog = []; } course.pick = +part; shown = KIND[LEAD[level().parts[part][0]]](); draw(); }
+  else if (b.dataset.axis) await showAxis(b.dataset.axis);
   else if (to) { if (course.mode !== 'read') { course.mode = 'read'; course.look = null; drill = null; playLog = []; state = clean(); draw(); } $('trysay').textContent = `${to}：${say(to)}`; playLog.push(to); await animate(to, 500); drawRuns(); drawLoose(); }
   else if (p && course.mode === 'demo') pick(+p);
   else if (p && drill?.hint) { const { start, moves } = drill.hint, h = Course.along(start, moves, state); if (+p === h.at) drillTurn(h.half || moves[h.at]); }
