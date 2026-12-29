@@ -134,3 +134,4 @@ button[aria-pressed=true][data-know],button[aria-pressed=true][data-timer]{backg
 .say{display:block;font-size:16px;line-height:1.6}.say.in{display:inline;font-size:inherit}.say small{margin:0 8px;opacity:.75}.pairs .say{grid-column:2;margin-top:-6px}.nine .say{font-size:14px;line-height:1.4}.part .say{margin-top:6px;font-size:18px}.paste{font-size:15px;padding:6px 12px}.cases .paste{margin:6px 0 4px}#textback{justify-self:start}
 .cases .say small{display:inline}.cases li .paste{display:inline-block;width:auto;min-height:0;background:none;text-decoration:underline;padding:6px 12px 10px}
 #chantstyle{align-items:center}#chantstyle[hidden]{display:none}#chantstyle button{white-space:nowrap;padding-inline:12px}
+#pdfs li{display:flex;align-items:center;gap:20px}#pdfs li span{flex:1}

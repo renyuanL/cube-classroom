@@ -46,10 +46,14 @@ const Handout = (() => {
   /* ── 內容 ── */
   // 括號裡的一組不拆成兩行
   const code = t => `<code>${t.replace(/\([^()]*\)[^\s]*/g, '<span>$&</span>')}</code>`, tick = '<i class="tick"></i>';
+  // 公式後面接口訣。two：F2L 用到前層時，兩種寫法都列出來
+  let chanting = false;
+  const said = (alg, two) => !chanting ? '' : `<span class="say">${(two ? Chant.both(alg) : [Chant.of(alg)]).join('　或　')}</span>`;
+  const spell = text => !chanting ? text : text.replace(Chant.FIND, a => `${a}（${Chant.of(a, true)}）`);
   const RING = [7, 6, 5, 8, '', 4, 9, 10, 3], ring = `<span class="ring">${RING.map(n => `<i>${n}</i>`).join('')}</span>`;
   const moves = (lv, say) => `<div class="turns">${lv.moves.map(m => `<figure>${turn(m)}<figcaption>${code(m)}<span>${say(m)}</span></figcaption></figure>`).join('')}</div>`;
   const heading = (n, lv) => `<h2>${tick}<span>${n}</span>${lv.name}</h2><p class="goal">${lv.goal}</p>`;
-  const paras = lv => lv.text.map(t => `<p>${t.replace('，到時候看示範就好', '')}</p>`).join('');
+  const paras = lv => lv.text.map(t => `<p>${spell(t.replace('，到時候看示範就好', ''))}</p>`).join('');
   const insert = `<div class="side">${ring}<p>上層的位置號碼，從上面往下看，下方是前面。10 在前、4 在右、6 在後、8 在左，2 是右前方要放進去的位置。</p></div>
     <table><thead><tr><th>朝上的顏色</th><th>公式</th><th>在 10</th><th>在 4</th><th>在 6</th><th>在 8</th></tr></thead><tbody>
     <tr><th>和右面同色</th><td>右插</td><td>直接做</td><td>U</td><td>U2</td><td>U'</td></tr><tr><th>和前面同色</th><td>左插</td><td>U'</td><td>直接做</td><td>U</td><td>U2</td></tr></tbody></table>
@@ -59,14 +63,14 @@ const Handout = (() => {
   // 一排一排放，換頁時整排一起移到下一頁
   const rows = (list, n = 2, cls = '') => list.map((_, i) => i % n ? '' : `<ul class="cards${n === 3 ? ' three' : ''}${cls}">${list.slice(i, i + n).join('')}</ul>`).join('');
 
-  function beginner(v) {
-    return Course.LEVELS.slice(0, 10).map((lv, n) => `<section class="lesson">${heading(n + 1, lv)}
+  function beginner(v, o) {
+    return '<h2 class="part">新手講義</h2>' + Course.LEVELS.slice(0, 10).map((lv, n) => `<section class="lesson">${heading(n + 1, lv)}
       ${lv.picture ? v.shot(lv) : ''}${paras(lv)}
       ${lv.parts ? rows(lv.parts.map(([a, b], i) => card(kind(i + 1), a, b)), 3) : ''}${lv.moves ? moves(lv, v.say) : ''}
-      ${lv.key ? `<p class="alg"><b>${Lesson.NAME[lv.key]}</b>${code(Lesson.ALG[lv.key])}</p>` : ''}
-      ${lv.insert ? `<p class="alg"><b>右插</b>${code("(U R U R') (U' F' U' F)")}</p><p class="alg"><b>左插</b>${code("(U' F' U' F) (U R U R')")}</p>${insert}` : ''}
-      ${lv.cases ? `${lv.view ? '<p class="note">小圖是從上面往下看，已經擺成可以做公式的樣子，下方是前面。</p>' : ''}${rows(lv.cases.map(c => card(v.thumb(lv, c), c.name, c.see, c.alg && code(c.alg))))}` : ''}</section>`).join('')
-      + `<section class="lesson">${heading(11, { name: '自己還原', goal: '從打亂的方塊開始，自己還原一次。' })}<p>把前面 8 個步驟接起來做一次，做到哪裡就在哪裡打勾。</p><ol class="steps">${Lesson.STAGES.map(s => `<li>${tick}<b>${s.name}</b>${s.goal}</li>`).join('')}</ol></section>`;
+      ${lv.key ? `<p class="alg"><b>${Lesson.NAME[lv.key]}</b>${code(Lesson.ALG[lv.key])}${said(Lesson.ALG[lv.key])}</p>` : ''}
+      ${lv.insert ? `<p class="alg"><b>右插</b>${code(Lesson.ALG.right)}${said(Lesson.ALG.right)}</p><p class="alg"><b>左插</b>${code(Lesson.ALG.left)}${said(Lesson.ALG.left)}</p>${insert}` : ''}
+      ${lv.cases ? `${lv.view ? '<p class="note">小圖是從上面往下看，已經擺成可以做公式的樣子，下方是前面。</p>' : ''}${rows(lv.cases.map(c => card(v.thumb(lv, c), c.name, spell(c.see), c.alg && code(c.alg) + said(c.alg, lv.stage < 4))))}` : ''}</section>`).join('')
+      + `<section class="lesson">${heading(11, { name: '自己還原', goal: '從打亂的方塊開始，自己還原一次。' })}<p>把前面 8 個步驟接起來做一次，做到哪裡就在哪裡打勾。</p><ol class="steps">${Lesson.STAGES.map(s => `<li>${tick}<b>${s.name}</b>${s.goal}</li>`).join('')}</ol></section>` + (chanting && !o.parts.includes('review') ? chantHelp() : '');
   }
   // 口訣規則：總複習的公式卡和講義共用
   const chantRules = () => `<p>「+」是右手，「-」是左手，要緊接在字或括號前面。開頭的「+」可以省略，「-」的後面換回右手時要寫出來。</p>
@@ -86,16 +90,19 @@ const Handout = (() => {
     return `<h2 class="part">公式總表</h2><p class="goal">${o.blank ? '看情形，把公式默寫在線上。' : lv.goal}</p><ol class="sheet">${lv.cases.map((c, i) => `<li><h3>${tick}${i + 1}. ${c.id}</h3><div class="when">${v.thumb(lv, c)}<div>${block(c)}</div></div>
       ${o.blank ? '' : `<p class="tip"><b>記法</b> ${c.tip}</p>`}${o.left ? `<div class="left"><b>左手版　-(${c.id})</b>${block(c, true)}</div>` : ''}${o.left && c.pick ? `<p class="tip"><b>選哪一手</b> ${c.pick}</p>` : ''}</li>`).join('')}</ol>${o.chant && !o.blank ? chantHelp() : ''}`;
   }
-  function speed(v) {
+  // 三軸對稱：等式和理由
+  const axis = ({ same, far }) => { const table = list => `<table><tbody>${list.map(([a, b, why]) => `<tr><th>${code(`${a} = ${b}`)}</th><td>${why}</td></tr>`).join('')}</tbody></table>`;
+    return `<h3>延伸：三軸對稱</h3><p>「去、勾、壓」分別繞著 x、y、z 三個軸轉，也就是 R、U、F。先轉整顆方塊，轉一層，再把整顆轉回來，就會變成另一個字：</p>${table(same)}<p>這三條其實是同一條。把「去→勾→壓→去」和「x→y→z→x」一起往前推一格，上一條就變成下一條，所以只要記一條。</p><p>反方向推的時候，會轉到對面那一層，字也要加上「'」：</p>${table(far)}`; };
+  function speed(v, o) {
     return `<h2 class="part">加速講義</h2>` + Speed.LEVELS.filter(l => l.kind !== 'lib' && l.kind !== 'timer').map((lv, n) => {
-      const item = c => card(v.thumb(lv, c), c.name || c.id, c.see, code(c.alg)), nine = lv.grid ? [1, 3, 5].flatMap(d => ['同色', '異色', '白色'].map(t => lv.cases.find(c => c.diff === d && c.tone === t))) : [], rest = lv.cases?.filter(c => !nine.includes(c)) || [];
-      return `<section class="lesson">${heading(n + 1, lv)}${paras(lv)}${lv.moves ? moves(lv, v.say) : ''}
+      const item = c => card(v.thumb(lv, c), c.name || c.id, spell(c.see), code(c.alg) + said(c.alg, lv.set === 'f2l')), nine = lv.grid ? [1, 3, 5].flatMap(d => ['同色', '異色', '白色'].map(t => lv.cases.find(c => c.diff === d && c.tone === t))) : [], rest = lv.cases?.filter(c => !nine.includes(c)) || [];
+      return `<section class="lesson">${heading(n + 1, lv)}${paras(lv)}${lv.moves ? moves(lv, v.say) : ''}${lv.axis && chanting ? axis(lv.axis) : ''}
         ${lv.grid ? `<div class="side">${ring}<p>上層的位置號碼，從上面往下看，下方是前面，3 在空位的正上方。空位本身是位置 1（角塊）和 2（邊塊）。${lv.grid === 'left' ? '這一關從 1 往順時針方向數。' : '從 1 往逆時針方向數，10 的下一格是 3。'}</p></div>` : ''}
-        ${lv.cases ? `<p class="note">小圖已經擺成可以做公式的樣子。${lv.pair ? '1 是角塊，2 是邊塊。' : ''}</p>${rows(nine.map(item), 3)}${rows(rest.map(item), lv.pair ? 3 : 2)}` : ''}</section>`; }).join('');
+        ${lv.cases ? `<p class="note">小圖已經擺成可以做公式的樣子。${lv.pair ? '1 是角塊，2 是邊塊。' : ''}</p>${rows(nine.map(item), 3)}${rows(rest.map(item), lv.pair ? 3 : 2)}` : ''}</section>`; }).join('') + (chanting ? chantHelp() : '');
   }
   function library(v, o, set) {
     const lv = Speed.LEVELS.find(l => l.kind === 'lib' && l.set === set), groups = [...new Set(lv.cases.map(c => c.group))];
-    return `<h2 class="part">${lv.name}</h2><p class="goal">${lv.goal}${set === 'f2l' ? '小圖從右前方看。' : '小圖從上面往下看，下方是前面。'}</p>${groups.map(g => { const list = lv.cases.filter(c => c.group === g).map(c => `<li>${v.thumb(lv, c)}<div><b>${tick}${c.id}</b>${o.blank ? '<span class="blank"></span>' : code(c.alg) + c.alts.slice(0, 1).map(a => `<small>或 ${a}</small>`).join('')}</div></li>`);
+    return `<h2 class="part">${lv.name}</h2><p class="goal">${lv.goal}${set === 'f2l' ? '小圖從右前方看。' : '小圖從上面往下看，下方是前面。'}</p>${groups.map(g => { const list = lv.cases.filter(c => c.group === g).map(c => `<li>${v.thumb(lv, c)}<div><b>${tick}${c.id}</b>${o.blank ? '<span class="blank"></span>' : code(c.alg) + said(c.alg, set === 'f2l') + c.alts.slice(0, 1).map(a => `<small>或 ${a}</small>`).join('')}</div></li>`);
       return `<div class="keep"><h3>${g}</h3>${rows(list.slice(0, 3), 3, ' small')}</div>${rows(list.slice(3), 3, ' small')}`; }).join('')}`;
   }
 
@@ -110,7 +117,7 @@ h2{font-size:15pt;line-height:1.25;margin:0;display:flex;align-items:center;gap:
 .tick{flex:none;display:inline-block;width:4mm;height:4mm;border:.9pt solid #22101a;border-radius:.6mm;vertical-align:-.6mm}
 code{font:700 11pt/1.4 Rubik,"Segoe UI",Arial,sans-serif;overflow-wrap:anywhere}code span{white-space:nowrap}.alg{background:#fbd9e6;border-radius:1.5mm;padding:1.6mm 3mm;break-inside:avoid}.alg b{margin-right:3mm}.alg code{font-size:12.5pt}.alg>span{display:block}
 .cards{break-inside:avoid;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2.5mm}.cards.three{grid-template-columns:repeat(3,minmax(0,1fr))}.cards li{display:flex;gap:2.5mm;align-items:center;border:.6pt solid #cdb9c2;border-radius:1.5mm;padding:2mm;break-inside:avoid;font-size:9.5pt;line-height:1.4}.cards li>div{flex:1}.cards b,.cards code,.cards small{display:block}.cards code{font-size:10.5pt}.cards small{font-size:8.5pt;color:#55424b}
-.small li{font-size:9pt}.small b{display:flex;align-items:center;gap:1.5mm}.small .tick{width:3mm;height:3mm}.keep{display:grid;grid-template-columns:minmax(0,1fr);gap:2mm;break-inside:avoid}.piece>.keep+.cards,.piece>.small+.small{margin-top:2.5mm}
+.say{display:block;line-height:1.45}.cards .say{font-size:9.5pt}.small li{font-size:9pt;line-height:1.3;padding:1.3mm 2mm}.small.cards .say{font-size:9pt;line-height:1.3}.small b{display:flex;align-items:center;gap:1.5mm}.small .tick{width:3mm;height:3mm}.keep{display:grid;grid-template-columns:minmax(0,1fr);gap:2mm;break-inside:avoid}.piece>.keep+.cards,.piece>.small+.small{margin-top:2.5mm}
 .iso{flex:none;width:17mm;height:18mm}svg text{font-weight:700;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;text-anchor:middle}.iso text{font-size:11px}
 .top{--s:1.9mm;flex:none;display:grid;grid-template-columns:var(--s) repeat(3,4.3mm) var(--s);grid-template-rows:var(--s) repeat(3,4.3mm) var(--s);gap:.45mm;background:#15090f;padding:.6mm;border-radius:1mm}.top i{display:grid;place-items:center;font:700 8.5pt/1 "Noto Sans TC",sans-serif;color:#15090f;overflow:hidden;border-radius:.4mm}
 .letters .top{--s:3.6mm}.letters .top i{font-size:7.5pt}
@@ -129,7 +136,8 @@ footer{margin-top:6mm;border-top:.6pt solid #cdb9c2;padding-top:2mm;font-size:8.
 
   // o：{ parts: ['new', …], chant, left, blank, letters }；v：{ shot, thumb, say, hold, color }
   function build(o, v) {
-    const make = { new: () => beginner(v), review: () => review(v, o), speed: () => speed(v), f2l: () => library(v, o, 'f2l'), oll: () => library(v, o, 'oll'), pll: () => library(v, o, 'pll') };
+    chanting = o.chant && !o.blank;
+    const make = { new: () => beginner(v, o), review: () => review(v, o), speed: () => speed(v, o), f2l: () => library(v, o, 'f2l'), oll: () => library(v, o, 'oll'), pll: () => library(v, o, 'pll') };
     const body = PARTS.filter(p => o.parts.includes(p.id)).map(p => `<div class="piece">${make[p.id]()}</div>`).join('');
     return `<!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>魔術方塊講義</title>
