@@ -61,6 +61,9 @@ const Cube = (() => {
   // 口訣（呂仁園設計）：右、左是手。右手的去、勾、壓都是順時針，左手的都是逆時針；「回」把「去」轉回來。
   // 平常右手握 R、左手握 L；握別層時在手的後面加註，例如 左F(勾 去 勾 回)。手只管緊接的一個字、名稱或括號，沒寫就是右手。
   // 「左」等於整段左右鏡像，像負號一樣負負得正：左(左勾) = 勾，左(R U R') = L' U' L；「右」不改變內容。
+  // 也可以寫成正負號：+ 是右手，- 是左手，要緊接在後面的字或括號前，例如 去勾回 -勾、-(R U R')、-y。
+  // 字決定繞哪一軸轉，後面緊接層名就換一層，方向仍跟著同一軸：去、回是 x（去r、去M），勾是 y（勾D 是 D'），壓是 z（壓B 是 B'）。
+  const EXTRA = { 去: { r: 'r', l: "l'", M: "M'" }, 勾: { u: 'u', D: "D'", d: "d'", E: "E'" }, 壓: { f: 'f', B: "B'", b: "b'", S: 'S' } };
   const CHANT = '去回勾壓', RIGHT = { left: false, grip: 'R' }, SWAP = { R: 'L', L: 'R', r: 'l', l: 'r' };
   const mirror = m => { const f = SWAP[m[0]] || m[0]; return m[1] === '2' || f === 'x' || f === 'M' ? f + m.slice(1) : m[1] ? f : f + "'"; }; // x 和 M 照鏡子方向不變
   const spoken = (c, hand) => (c === '勾' ? 'U' : c === '壓' ? 'F' : hand.grip) + ((c === '回') !== hand.left ? "'" : '');
@@ -75,6 +78,9 @@ const Cube = (() => {
       if (eat(/\s*\^\s*/y)) {
         if (!eat(/\(\s*(-?)\s*(\d+)\s*\)|\{\s*(-?)\s*(\d+)\s*\}|(-?)(\d+)/y)) throw new Error('^ 後面要寫次數，例如 ^5 或 ^(-1)。');
         back = !!(m[1] || m[3] || m[5]); n = +(m[2] || m[4] || m[6]);
+      } else if (t[i] === '-' && /[\p{L}_(+-]/u.test(t[i + 1] || '')) { // 去-勾：是倒著做，還是左手的勾？不猜，請使用者寫清楚
+        const a = /[\p{L}\p{N}_]+$/u.exec(t.slice(0, i))?.[0].replace(/^[去回勾壓]+(?=[去回勾壓])/, '') || '(…)', b = t[i + 1] === '(' ? '(…)' : t[i + 1];
+        throw new Error(`「${a}-${b}」看不出「-」屬於哪一邊。要把前面倒著做，請寫 ${a}- ${b}、${a}-1 ${b} 或 ${a}^-1 ${b}；要讓後面換左手，請寫 ${a} -${b}。`);
       } else if (!early && eat(/(-?)(\d+)|-/y)) { back = m[0][0] === '-'; n = m[2] ? +m[2] : 1; }
       if (!early && eat(/'+/y)) primes += m[0].length; // (A)2'
       const raw = t.slice(from, i);
@@ -90,8 +96,10 @@ const Cube = (() => {
     }
     // 讀一個口訣字。連說兩次（勾勾）就是轉半圈
     function chant(hand, out, one) { // one：前面直接寫了手，只管緊接的一個字，所以隔著空白的不算連說
-      const c = t[i++]; let m = spoken(c, hand); const from = i; if (!one) space();
-      if (t[i] === c && !/^\s*['^\d-]/.test(t.slice(i + 1))) { i++; m = m[0] + '2'; } else { i = from; if (t[i] === '2' && !/\d/.test(t[i + 1] || '')) { m = m[0] + '2'; i++; } }
+      const c = t[i++], layer = EXTRA[c === '回' ? '去' : c][t[i]]; let m = spoken(c, hand);
+      if (layer) { if (hand.held && '去回'.includes(c)) throw new Error(`已經加註層名，${c} 後面不能再寫 ${t[i]}。`); i++; m = (c === '回') !== hand.left ? invert(layer) : layer; }
+      const from = i, word = c + (layer ? layer[0] : ''); if (!one) space();
+      if (t.startsWith(word, i) && (layer || !EXTRA[c === '回' ? '去' : c][t[i + 1]]) && !/^\s*['^\d]|^-/.test(t.slice(i + word.length))) { i += word.length; m = m[0] + '2'; } else { i = from; if (t[i] === '2' && !/\d/.test(t[i + 1] || '')) { m = m[0] + '2'; i++; } }
       repeat([m], power(), out);
     }
     // 手後面的那一段：一個字、一個名稱、一個括號，或再接一隻手（左左勾）
@@ -100,8 +108,10 @@ const Cube = (() => {
       if (t[i] === '(') { i++; const body = list(depth + 1, hand); if (t[i] !== ')') throw new Error('有一個左括號「(」沒有關上。'); if (!body.length) throw new Error('括號裡面沒有轉法。'); i++; repeat(body, power(), out); return out; }
       const word = /[\p{L}_][\p{L}\p{N}_]*/uy; word.lastIndex = i; const name = word.exec(t)?.[0];
       if (name && !hand.held && vars.has(name)) { i += name.length; repeat(vars.get(name), power(), out); return out; }
-      if (t[i] === '右' || t[i] === '左') { const from = t[i++], left = from === '左', now = hand.held ? { ...hand, left: hand.left !== left } : hand, body = one(from, now, depth); return left && !hand.held ? body.map(mirror) : body; }
+      if (t[i] && '右左+-'.includes(t[i])) { const from = t[i++], left = '左-'.includes(from), now = hand.held ? { ...hand, left: hand.left !== left } : hand, body = one(from, now, depth); return left && !hand.held ? body.map(mirror) : body; }
       if (t[i] && CHANT.includes(t[i])) { chant(hand, out, true); return out; }
+      if ('+-'.includes(c) && !hand.held && /[URFDLBMSErludfbxyz]/.test(t[i] || '')) { let m = t[i++]; if (t[i] === '2' && !/\d/.test(t[i + 1] || '')) { m += '2'; i++; } repeat([m], power(), out); return out; } // -y、+R
+      if ('+-'.includes(c)) throw new Error(/\d/.test(t[i] || '') ? `「${c}${t[i]}」前面不能有空白，次數要緊接在前面的字或括號後面。` : `「${c}」要緊接在字或括號前面，例如 ${c}勾、${c}(勾 去 勾 回)。`);
       throw new Error(`「${c}」後面要接 去、回、勾、壓，或一個括號，例如 ${c}勾、${c}(勾 去 勾 回)、${c}F(去 勾 回)。`);
     }
     function list(depth, hand = RIGHT) {
@@ -130,8 +140,9 @@ const Cube = (() => {
         if (base) throw new Error(`${base} 是你取的名稱，不能寫成 ${name}。重複請寫 ${base}^${name.slice(base.length)}。`);
         if (name && !/^[URFDLBMSErludfbxyz\d右左去回勾壓]+$/.test(name)) throw new Error(name.length > 1 || !/[A-Za-z]/.test(name) ? `「${name}」還沒有定義。請在前面加一行，例如 ${name} = R U R' U'。` : `看不懂「${name}」。可用的代號是 U R F D L B、M S E、小寫的 r l u d f b 和 x y z，或先寫 ${name} = … 來定義它。`);
         if (CHANT.includes(c)) { if (vars.has(c)) throw new Error(`${c} 是你取的名稱，和其他字之間請用空白分開：${name}。`); i--; chant(hand, out); continue; }
-        if (c === '右' || c === '左') {
-          const grip = /^\s*([URFDLBMSErludfb])(?=\s*[右左去回勾壓(])/.exec(t.slice(i)), left = c === '左'; if (grip) i += grip[0].length;
+        if ('右左+-'.includes(c)) {
+          if ('+-'.includes(c) && /\s/.test(t[i] || '')) throw new Error(`「${c}」要緊接在字或括號前面，例如 ${c}勾、${c}(勾 去 勾 回)。`);
+          const left = '左-'.includes(c), grip = '右左'.includes(c) && /^\s*([URFDLBMSErludfb])(?=\s*[右左去回勾壓(])/.exec(t.slice(i)); if (grip) i += grip[0].length;
           // 加註了層（或已經在加註的括號裡）：直接換方向。沒加註：照右手讀，再整段左右鏡像
           const held = grip || hand.held, now = held ? { left: hand.left !== left, grip: grip ? grip[1] : hand.grip, held: true } : RIGHT, body = one(c, now, depth);
           for (const m of left && !held ? body.map(mirror) : body) out.push(m);
@@ -168,7 +179,7 @@ const Cube = (() => {
     return out;
   }
   function program(text) {
-    const lines = uncomment(text.replace(/[’‘′`＇]/g, "'").replace(/[“”＂]/g, '"').replace(/（/g, '(').replace(/）/g, ')').replace(/[＾ˆ]/g, '^').replace(/[−–—－]/g, '-').replace(/＃/g, '#').replace(/＝/g, '=').replace(/\r\n?/g, '\n').replace(/²/g, '^2').replace(/³/g, '^3')).split('\n');
+    const lines = uncomment(text.replace(/[’‘′`＇]/g, "'").replace(/[“”＂]/g, '"').replace(/（/g, '(').replace(/）/g, ')').replace(/[＾ˆ]/g, '^').replace(/[−–—－]/g, '-').replace(/＋/g, '+').replace(/＃/g, '#').replace(/＝/g, '=').replace(/\r\n?/g, '\n').replace(/²/g, '^2').replace(/³/g, '^3')).split('\n');
     const vars = new Map(), moves = []; let wait = [], first = 0;
     const at = (n, job) => { try { return job(); } catch (e) { throw new Error(lines.length > 1 ? `第 ${n + 1} 行：${e.message}` : e.message); } };
     const run = () => { const code = wait.join('\n'); wait = []; if (code.trim()) at(first, () => { for (const m of sequence(code, vars)) moves.push(m); if (moves.length > MAX_LENGTH) throw new Error(`展開後超過 ${MAX_LENGTH} 步，請縮短公式。`); }); };

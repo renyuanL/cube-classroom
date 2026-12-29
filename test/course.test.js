@@ -40,14 +40,14 @@ console.log(`${n} 題全部正確，最慢 ${slow} 毫秒`);
 { // 左手版：公式、口訣、題目和說明都是左右鏡像，照著做一樣會完成
   const lv = K.LEVELS.find(l => l.kind === 'review');
   for (const c of lv.cases) {
-    const alg = C.expand(`左(${c.alg})`); assert.deepEqual(C.expand(c.left), alg, c.id); assert.deepEqual(C.expand(K.reword(c.show || c.alg)), C.expand(`左(${c.show || c.alg})`), c.id);
+    const alg = C.expand(`左(${c.alg})`); assert.equal(C.apply(C.SOLVED, C.expand(c.left)).join(''), C.apply(C.SOLVED, alg).join(''), c.id); assert.deepEqual(C.expand(K.reword(c.show || c.alg)), C.expand(`左(${c.show || c.alg})`), c.id);
     for (let i = 0; i < 15; i++) for (const front of 'BF') {
       const q = K.make(c.stage, c.quiz || c.test, front), m = K.lefty(q); assert(C.check(m.state).ok); assert.deepEqual(K.reflect(m.state), q.state); assert.equal(m.state[22], front); assert.equal(m.state[13], q.state[13]);
       assert(!K.reached(c.stage, m.state)); assert(K.reached(c.stage, C.apply(m.state, m.steps.flatMap(s => s.parts.flatMap(p => p.moves)))), c.id);
-      for (const st of m.steps) { let s = m.state; for (const p of st.focus) assert([...C.CORNERS, ...C.EDGES].some(n => C.pieceAt(s, n) === p)); for (const p of st.parts) { const f = p.label.split('，')[0].replace(/左\([^()URFL]*\)|L 形/g, '').match(/[(URFL].*$/); if (/[URFL]['2]? /.test(p.label) && f) assert.deepEqual(C.expand(f[0]), p.moves, p.label); } }
+      for (const st of m.steps) { let s = m.state; for (const p of st.focus) assert([...C.CORNERS, ...C.EDGES].some(n => C.pieceAt(s, n) === p)); for (const p of st.parts) { const f = p.label.split('，')[0].replace(/[左-]\([^()URFL]*\)|L 形/g, '').match(/[(URFL].*$/); if (/[URFL]['2]? /.test(p.label) && f) assert.deepEqual(C.expand(f[0]), p.moves, p.label); } }
     }
   }
-  assert.equal(K.reword('把 L 形擺在後面和左邊，像時鐘的 9 點'), '把 L 形擺在後面和右邊，像時鐘的 3 點'); assert.equal(K.reword("上下互換 R U R' U'"), "左(上下互換) L' U' L U"); assert.equal(K.reword('擺到右面(4)'), '擺到左面(8)');
+  assert.equal(K.reword('把 L 形擺在後面和左邊，像時鐘的 9 點'), '把 L 形擺在後面和右邊，像時鐘的 3 點'); assert.equal(K.reword("上下互換 R U R' U'"), "-(上下互換) L' U' L U"); assert.equal(K.reword('擺到右面(4)'), '擺到左面(8)');
   // 上3邊選手：後面擺好後，前面中間那格和左面的角同色用原本的，和右面的角同色用左手版，各 1 次
   const e = lv.cases[6]; for (let i = 0; i < 80; i++) { const { state, steps } = K.make(7, st => /有一面已經完成/.test(st[0].title)), s = C.apply(state, steps[0].parts.slice(0, -1).flatMap(p => p.moves)), use = s[19] === s[36] && s[36] === s[38] ? e.alg : (assert(s[19] === s[9] && s[9] === s[11]), `左(${e.alg})`), t = C.apply(s, C.expand(use)); assert(['', 'U', 'U2', "U'"].some(u => C.isSolved(C.apply(t, u)))); }
 }

@@ -68,17 +68,20 @@ const Handout = (() => {
       ${lv.cases ? `${lv.view ? '<p class="note">小圖是從上面往下看，已經擺成可以做公式的樣子，下方是前面。</p>' : ''}${rows(lv.cases.map(c => card(v.thumb(lv, c), c.name, c.see, c.alg && code(c.alg))))}` : ''}</section>`).join('')
       + `<section class="lesson">${heading(11, { name: '自己還原', goal: '從打亂的方塊開始，自己還原一次。' })}<p>把前面 8 個步驟接起來做一次，做到哪裡就在哪裡打勾。</p><ol class="steps">${Lesson.STAGES.map(s => `<li>${tick}<b>${s.name}</b>${s.goal}</li>`).join('')}</ol></section>`;
   }
-  function chantHelp() {
-    return `<section class="lesson"><h3>口訣怎麼唸</h3><p>「右、左」是手，沒寫就是右手。平常右手握右層 R，左手握左層 L。右手的去、勾、壓都是順時針，左手的都是逆時針，「回」就是把「去」轉回來。握的不是平常那一層時，在後面加註層名，例如「左F」是左手握前層。右、左只管緊接的一個字或一個括號，「勾勾」就是 U2。</p>
-      <table><thead><tr><th>手</th>${[...'去回勾壓'].map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${['右', '左', '左F', '右F'].map(h => `<tr><th>${h}</th>${[...'去回勾壓'].map(c => `<td>${h[1] && c === '壓' ? '' : Cube.expand(h + c)[0]}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
-  }
+  // 口訣規則：總複習的公式卡和講義共用
+  const chantRules = () => `<p>「+」是右手，「-」是左手，要緊接在字或括號前面。開頭的「+」可以省略，「-」的後面換回右手時要寫出來。</p>
+    <div class="scroll"><table class="insert"><thead><tr><th>字</th><th>繞哪一軸</th><th>+ 右手</th><th>- 左手</th><th>換一層</th></tr></thead><tbody>${[['去', 'x', '去r', '去M'], ['回', 'x', '回r', '回M'], ['勾', 'y', '勾u', '勾D'], ['壓', 'z', '壓f', '壓B']].map(([c, axis, ...more]) => `<tr><th>${c}</th><td>${axis}</td><td>${Cube.expand(c)[0]}</td><td>${Cube.expand('-' + c)[0]}</td><td>${more.map(x => `${x} = ${Cube.expand(x)[0]}`).join('，')}</td></tr>`).join('')}</tbody></table></div>
+    <p>「回」把「去」轉回來，「勾勾」就是 U2。勾、壓的左手和右手方向相反；去、回的左右手方向相同，只是換一邊，所以 -去 是 L'，和 去' 不一樣。</p>
+    <p>「-(…)」是整段左右鏡像，負負得正，不是倒著做。倒著做寫成 (…)^-1。</p>
+    <p>「y」是整顆方塊轉四分之一圈，用來換邊。右插寫成 勾去勾回 y -(勾去勾回 y)，就是右手做完，把前層轉到左手邊，再用左手做一次。最後的 y 在負號裡，等於 y'，剛好轉回來。熟練以後不必真的轉，直接用左手握前層。</p>`;
+  const chantHelp = () => `<section class="lesson"><h3>口訣怎麼唸</h3>${chantRules()}</section>`;
   function review(v, o) {
     const lv = Course.LEVELS.find(l => l.kind === 'review'), w = Course.reword, line = '<span class="blank"></span>';
     const block = (c, left) => { const t = left ? w : x => x;
       return `<p>${t(c.see)}</p><dl>${c.use.map(([a, b]) => `<div><dt>${t(a)}</dt><dd>${o.blank && /[RUFL]'/.test(b) ? '倒著做' : t(b)}</dd></div>`).join('')}</dl>
         <p class="alg">${o.blank ? line : code(t(c.show || c.alg))}${o.chant ? o.blank ? line : `<span>${left ? c.left : c.chant}</span>` : ''}</p>`; };
     return `<h2 class="part">公式總表</h2><p class="goal">${o.blank ? '看情形，把公式默寫在線上。' : lv.goal}</p><ol class="sheet">${lv.cases.map((c, i) => `<li><h3>${tick}${i + 1}. ${c.id}</h3><div class="when">${v.thumb(lv, c)}<div>${block(c)}</div></div>
-      ${o.blank ? '' : `<p class="tip"><b>記法</b> ${c.tip}</p>`}${o.left ? `<div class="left"><b>左手版　左(${c.id})</b>${block(c, true)}</div>` : ''}${o.left && c.pick ? `<p class="tip"><b>選哪一手</b> ${c.pick}</p>` : ''}</li>`).join('')}</ol>${o.chant && !o.blank ? chantHelp() : ''}`;
+      ${o.blank ? '' : `<p class="tip"><b>記法</b> ${c.tip}</p>`}${o.left ? `<div class="left"><b>左手版　-(${c.id})</b>${block(c, true)}</div>` : ''}${o.left && c.pick ? `<p class="tip"><b>選哪一手</b> ${c.pick}</p>` : ''}</li>`).join('')}</ol>${o.chant && !o.blank ? chantHelp() : ''}`;
   }
   function speed(v) {
     return `<h2 class="part">加速講義</h2>` + Speed.LEVELS.filter(l => l.kind !== 'lib' && l.kind !== 'timer').map((lv, n) => {
@@ -134,5 +137,5 @@ footer{margin-top:6mm;border-top:.6pt solid #cdb9c2;padding-top:2mm;font-size:8.
 ${o.letters ? lettered(body, v.color) : body}
 <footer>公式整理自：F2L 為德魯魔方 DeroCube（取自 reco.nz 的選手解法），OLL 與 PLL 為 Feliks Zemdegs 與 Andy Klise。說明與圖為自製。互動版：claude.ai/artifact/76ZiHQhZhYekVCcpFq5qqf</footer></main></body></html>`;
   }
-  return { PARTS, build };
+  return { PARTS, build, chantRules };
 })();

@@ -908,13 +908,11 @@ function cardsHTML() {
 // 總複習：每條公式一張卡。遮住公式時，先自己背，再按一下對答案
 let veiled = false, chanting = true, lefts = true; // lefts：顯示左手版
  const peeked = new Set(); // chanting：顯示口訣
-const CHANT_HELP = `<details class="chant"><summary>口訣怎麼唸</summary><div><p>「右、左」是手，沒寫就是右手。平常右手握右層 R，左手握左層 L。右手的去、勾、壓都是順時針，左手的都是逆時針，「回」就是把「去」轉回來。</p>
-  <div class="scroll"><table class="insert"><thead><tr><th>手</th>${[...'去回勾壓'].map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${['右', '左', '左F', '右F'].map(h => `<tr><th>${h}</th>${[...'去回勾壓'].map(c => `<td>${h[1] && c === '壓' ? '' : Cube.expand(h + c)[0]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-  <p>手握的不是平常那一層時，在後面加註層名，例如「左F」是左手握前層。右、左只管緊接的一個字或一個括號。連說兩次「勾勾」就是 U2。</p><p>前面剛用過「左」時，接著的「右」不省略，才不會誤以為還在用左手。</p><p>「左(…)」就是整段左右鏡像，像負號一樣負負得正：左(左勾) 就是勾。括號裡也能放標準記號或名稱，例如 左(R U R') 是 L' U' L。寫在「左」的括號裡時，「右」表示不再換邊，不是換回右手。</p><p>倒著做時從後面唸回來，去和回互換，勾和壓換手。口訣也可以直接輸入「照公式轉」。</p></div></details>`;
+const CHANT_HELP = `<details class="chant"><summary>口訣怎麼唸</summary><div>${Handout.chantRules()}<p>口訣可以直接輸入「照公式轉」。以前的寫法「右、左、左F」也還能用。</p></div></details>`;
 // 左手版：同一條公式左右鏡像，情形和擺法也左右對調
 function leftHTML(c, i, hide) {
   const w = Course.reword;
-  return `<div class="lefty"><h5>左手版<code>左(${c.id})</code></h5><p>${w(c.see)}</p><dl>${c.use.map(([a, b]) => `<div><dt>${w(a)}</dt><dd>${hide && /[RUFL]'/.test(b) ? '倒著做' : w(b)}</dd></div>`).join('')}</dl>
+  return `<div class="lefty"><h5>左手版<code>-(${c.id})</code></h5><p>${w(c.see)}</p><dl>${c.use.map(([a, b]) => `<div><dt>${w(a)}</dt><dd>${hide && /[RUFL]'/.test(b) ? '倒著做' : w(b)}</dd></div>`).join('')}</dl>
       ${hide ? '' : `<p class="alg"><code>${w(c.show || c.alg)}</code>${chanting ? `<span class="say">${c.left}</span>` : ''}</p>`}${c.pick ? `<p class="tip"><b>選哪一手</b>${c.pick}</p>` : ''}
       <div class="row"><button data-demo="${i}" data-left>看左手示範</button><button data-pool="${i}" data-left>練左手版</button></div></div>`;
 }
@@ -929,7 +927,7 @@ function reviewHTML() {
 }
 function poolDrill() {
   const d = drill, c = level().cases[d.one], many = d.pool.length > 1, told = d.ok || d.hint || !many;
-  const head = `<p class="goal">${many ? `從 ${d.pool.length} 種裡隨機出題` : '單一情形練習'}</p><h2>${told && c ? d.left ? `左(${c.id})` : c.id : '這是哪一種？'}</h2>`;
+  const head = `<p class="goal">${many ? `從 ${d.pool.length} 種裡隨機出題` : '單一情形練習'}</p><h2>${told && c ? d.left ? `-(${c.id})` : c.id : '這是哪一種？'}</h2>`;
   if (d.ok) return `${head}<p id="say" role="status">完成！${d.seen ? '看了提示，' : ''}轉了 ${d.log.length} 下${d.time ? `，${Speed.show(d.time)} 秒` : ''}。</p>${c ? `<p class="alg"><code>${d.left ? Course.reword(c.show || c.alg) : c.show || c.alg}</code></p>${c.tip && !d.left ? `<p>${c.tip}</p>` : ''}` : ''}<div class="row"><button class="main" data-pool="same">下一題</button>${c ? `<button data-know="${d.one}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button>` : ''}</div>`;
   return `${head}<p>目標：${{ f2l: '把右前方的角塊和邊塊放好。', oll: '上面全黃。', pll: '六面都完成。' }[level().set] || Lesson.STAGES[c.stage].goal}計時從第一下開始。</p>${turnHTML({})}`;
 }
@@ -1081,7 +1079,7 @@ function drawCourse() {
   paint();
 }
 function demoHTML() {
-  const { steps, flat, bounds } = lesson, k = currentStep(), st = steps[k], i = course.pick, c = level().cases[i], lib = library(), name = course.left && lib && level().kind === 'review' ? `左(${c.id})` : c.name || c.id, hand = onLeft() ? ' data-left' : '';
+  const { steps, flat, bounds } = lesson, k = currentStep(), st = steps[k], i = course.pick, c = level().cases[i], lib = library(), name = course.left && lib && level().kind === 'review' ? `-(${c.id})` : c.name || c.id, hand = onLeft() ? ' data-left' : '';
   const again = `<button data-demo="${i}"${hand}>換一個例子</button>${lib ? `<button data-know="${i}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button><button class="main" data-pool="${i}"${hand}>練這一種</button>` : '<button class="main" data-round="0">我來練習</button>'}`;
   if (!st) return `<h2>示範完成</h2><p>「${name}」就是這樣做。</p><div class="row"><button data-p="0">再看一次</button>${again}</div>`;
   return `<p class="goal">示範：${name}${steps.length > 1 ? `（第 ${k + 1} 小步，共 ${steps.length} 小步）` : ''}。按下面的「下一步」或「自動播放」。${level().pair ? '外框上變成黑底的號碼，是下一步要把 1、2 轉到的位置。' : legend(st)}</p><h2>${st.title}</h2><p class="see">${st.see}</p>${partsHTML(st.parts, bounds[k], pos)}<p id="say" aria-live="polite"></p><div class="row">${again}</div>`;
