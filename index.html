@@ -29,7 +29,8 @@
   <section id="panel">
     <div id="p-course" role="tabpanel" aria-labelledby="tab-course">
       <ol id="levels"></ol>
-      <div class="row" id="printrow"><button data-print>列印講義</button></div>
+      <div class="row" id="printrow"><button data-chant></button><button data-print>列印講義</button></div>
+      <details class="chant" id="chanthelp"><summary>口訣怎麼唸</summary><div></div></details>
       <div id="level"></div>
       <div id="drill"></div>
       <div id="cards"></div>
@@ -46,6 +47,7 @@
         <div class="row"><button id="run">執行</button><button type="button" id="unrun" title="把最近一次執行的公式全部轉回去">復原</button><button type="button" id="seqclear">清空文字</button></div>
         <div class="row" id="seqfile"><input id="seqname" maxlength="60" autocomplete="off" aria-label="檔名" placeholder="檔名"><button type="button" id="seqsave">儲存</button><button type="button" id="seqload">載入</button><input type="file" id="seqpick" accept=".cubeseq,.txt,text/plain" hidden></div>
         <p id="filemsg" role="status"></p>
+        <button type="button" id="textback" hidden>放回原本的文字</button>
         <p id="seqmsg" role="status"></p>
         <div id="orders"></div>
         <p class="goal" id="seqnote"></p>
@@ -162,6 +164,7 @@
 <script src="solver.js"></script>
 <script src="course.js"></script>
 <script src="algs.js"></script>
+<script src="chant.js"></script>
 <script src="speed.js"></script>
 <script src="optimal.js"></script>
 <script src="repeat.js"></script>

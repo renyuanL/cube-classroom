@@ -550,7 +550,7 @@ $('leap').onchange = e => { leap = +e.target.value; save(); };
 $('speed').onchange = e => { speed = +e.target.value; save(); };
 const drawSay = (m, now) => { const el = $('say'); if (el) el.textContent = `${now ? '正在做' : '下一步'} ${m}：${say(m)}`; };
 // 一個小步驟的公式按鈕；from 是第一個轉法的編號，at 是做到哪裡
-const partsHTML = (parts, from, at) => { let p = from; return parts.map(q => `<div class="part">${q.label ? `<h3>${esc(q.label)}</h3>` : ''}<div class="chips">${q.moves.map(m => { const i = p++; return `<button data-p="${i}" class="${i < at ? 'did' : i === at ? 'now' : ''}" aria-label="${m}，${say(m)}">${m}</button>`; }).join('')}</div></div>`).join(''); };
+const partsHTML = (parts, from, at) => { let p = from; return parts.map(q => `<div class="part">${q.label ? `<h3>${esc(q.label)}</h3>` : ''}<div class="chips">${q.moves.map(m => { const i = p++; return `<button data-p="${i}" class="${i < at ? 'did' : i === at ? 'now' : ''}" aria-label="${m}，${say(m)}">${m}</button>`; }).join('')}</div>${partChant(q)}</div>`).join(''); };
 // 播放列同時給「跟著還原」和課程示範使用
 const showing = () => tab === 'learn' || (inCourse() && course.mode === 'demo');
 const drawPlayer = () => inCourse() ? drawCourse() : drawLearn();
@@ -903,27 +903,81 @@ function poolHTML() {
 function cardsHTML() {
   const { cases } = level(), groups = [...new Set(cases.map(c => c.group))];
   return groups.map(g => `<section><div class="row back"><h3>${g}</h3><button data-pool="g${g}">練這一組</button></div><ul class="cases">${cases.map((c, i) => c.group !== g ? '' :
-    `<li><button data-demo="${i}" aria-pressed="${course.mode === 'demo' && course.pick === i}">${thumb(i)}<span><b>${c.id}${learned.has(c.id) ? ' ✓' : ''}</b><code>${c.alg}</code>${c.alts.map(a => `<small>或 ${a}</small>`).join('')}</span></button></li>`).join('')}</ul></section>`).join('');
+    `<li><button data-demo="${i}" aria-pressed="${course.mode === 'demo' && course.pick === i}">${thumb(i)}<span><b>${c.id}${learned.has(c.id) ? ' ✓' : ''}</b><code>${c.alg}</code>${c.alts.map(a => `<small>或 ${a}</small>`).join('')}</span></button>${PASTE('c' + i)}</li>`).join('')}</ul></section>`).join('');
 }
 // 總複習：每條公式一張卡。遮住公式時，先自己背，再按一下對答案
 let veiled = false, chanting = true, lefts = true; // lefts：顯示左手版
  const peeked = new Set(); // chanting：顯示口訣
-const CHANT_HELP = `<details class="chant"><summary>口訣怎麼唸</summary><div>${Handout.chantRules()}<p>口訣可以直接輸入「照公式轉」。以前的寫法「右、左、左F」也還能用。</p></div></details>`;
+$('chanthelp').querySelector('div').innerHTML = `${Handout.chantRules()}<p>口訣可以直接輸入「照公式轉」。以前的寫法「右、左、左F」也還能用。</p>`;
+/* ── 公式並列口訣 ── */
+// 前三段和 F2L 用到前層時，口訣有兩種寫法：換邊用左手，或不轉整顆用「壓」
+const twoWays = () => { const lv = level(); return lv.speed ? lv.set === 'f2l' || lv.set === 'corner' : lv.kind === 'review' || (stageNow() ?? 9) < 4; };
+const chantsOf = alg => twoWays() ? Chant.both(alg) : [Chant.of(alg)].filter(Boolean);
+// 畫面上每一條公式後面接上口訣。單獨成行的放在下一行，夾在句子裡的放進括號
+function addChants(root) {
+  if (!chanting) { if (root.id === 'sheet') root.querySelectorAll('.say').forEach(e => e.remove()); return; } // 小抄只畫一次，其他每次重畫
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), found = [];
+  while (walk.nextNode()) { const n = walk.currentNode; if (!n.parentElement.closest('.say,.part h3,.chips,.iso,.top,.scr,#axis,.keys,h5')) found.push(n); }
+  for (const n of found) {
+    const box = n.parentElement, hits = [...n.data.matchAll(Chant.FIND)]; if (!hits.length && !/^[右左]插 U2/.test(n.data)) continue;
+    if (box.matches('code,small,td b')) { // 整格就是公式
+      if (box.nextElementSibling?.matches('.say')) continue;
+      const list = chantsOf(n.data.replace(/^或 /, '')); if (list.length) box.insertAdjacentHTML('afterend', `<span class="say">${(box.matches('td b') ? list.slice(0, 1) : list).join('<small>或</small>')}</span>`); continue;
+    }
+    for (const h of hits.reverse()) { const c = chantsOf(h[0])[0]; if (!c) continue; const rest = n.splitText(h.index + h[0].length), s = document.createElement('span'); s.className = 'say in'; s.textContent = `（${c}）`; rest.before(s); }
+  }
+}
+// 一小段步驟的口訣。標籤裡有公式就用它，才會保留分組和次方
+function partChant(q) {
+  if (!chanting || !inCourse() || !q.moves.some(m => !'xyz'.includes(m[0]))) return '';
+  const alg = [...(q.label || '').matchAll(Chant.FIND)].map(h => h[0]).find(a => Cube.expand(a).join() === q.moves.join()) || q.moves.join(' ');
+  return `<p class="say">${chantsOf(alg).join('<small>或</small>')}</p>`;
+}
+/* ── 把公式貼到「照公式轉」 ── 附註解：名稱、什麼時候用、口訣、其他寫法。方塊也擺成可以做這條公式的樣子 */
+const NAMED = alg => /[右左]插/.test(alg) ? `右插 = ${Lesson.ALG.right}\n左插 = ${Lesson.ALG.left}\n` : '';
+const PASTE = (id, text = '貼到「照公式轉」') => `<button class="paste" data-paste="${id}">${text}</button>`;
+const lineOf = (alg, note) => { const c = chanting ? chantsOf(alg).filter(x => x !== alg) : []; // 整顆轉動寫法相同，不用再寫一次
+  return `${alg}${note || c.length ? '   # ' : ''}${[note, c.length ? `口訣：${c.join('　或　')}` : ''].filter(Boolean).join('；')}`; };
+const partLines = (parts, skip = 0) => parts.flatMap(q => { const m = q.moves.slice(skip); skip = Math.max(0, skip - q.moves.length); if (!m.length) return []; const whole = m.length === q.moves.length, alg = whole && [...(q.label || '').matchAll(Chant.FIND)].map(h => h[0]).find(a => Cube.expand(a).join() === m.join()) || m.join(' '); return [lineOf(alg, (q.label || '').replace(alg, '').replace(/[\s=：]+$/, '').replace(/ = ，/, '，') + (whole ? '' : '（剩下的步驟）'))]; });
+// 做這條公式之前的樣子：從示範裡找出公式開始的地方
+const before = (ex, alg) => { const want = Cube.expand(alg).join(), p = ex.steps[0].parts, k = p.findIndex((_, i) => p.slice(i).flatMap(q => q.moves).join().startsWith(want)); return k < 0 ? ready(ex) : Cube.apply(ex.state, p.slice(0, k).flatMap(q => q.moves)); };
+function pasteFormula(id) {
+  const lv = level(); let text, start = null, tell = '';
+  if (id === 'demo') {
+    playing = false; goTo(0); const { steps } = lesson, c = lv.cases[course.pick];
+    text = `# 示範：${course.left ? `-(${c.id})` : c.name || c.id}\n` + steps.map((s, i) => (steps.length > 1 ? `# 第 ${i + 1} 小步：${s.title}\n` : '') + partLines(s.parts).join('\n')).join('\n');
+    tell = '方塊已經回到這個示範的開頭。';
+  } else if (id === 'hint') {
+    const h = drill.hint, at = Course.along(h.start, h.moves, state).at; text = `# ${h.step.title}\n${partLines(h.step.parts, Math.max(0, at)).join('\n')}`;
+  } else if (id === 'key') { text = `# ${Lesson.NAME[lv.key]}\n${lineOf(Lesson.ALG[lv.key])}`; start = before(examples[0], Lesson.ALG[lv.key]); }
+  else {
+    const left = id[0] === 'm', i = +id.slice(1), c = lv.cases[i], w = left ? Course.reword : x => x, alg = w(c.show || c.alg);
+    text = `# ${left ? `-(${c.id})` : c.name || c.id}${c.group ? `：${c.group}` : ''}\n${c.see ? `# ${w(c.see)}\n` : ''}${NAMED(alg)}${alg}${chanting ? `   # 口訣：${left ? c.left : c.chant || chantsOf(alg).join('　或　')}` : ''}${(c.alts || []).map(a => `\n# 其他寫法：${a}`).join('')}`;
+    start = before(left ? Course.lefty(examples[i]) : examples[i], NAMED(alg) + alg);
+  }
+  if (start) { playing = false; playLog = []; drill = null; course.mode = 'read'; course.pick = -1; course.look = null; state = start.slice(); draw(); tell = '3D 方塊已經擺成可以做這條公式的樣子。'; }
+  const box = $('seq'), old = box.value; if (old.trim() && old !== lastPaste) backText = old;
+  box.value = lastPaste = text; preview(); fileMsg(`已經貼上。${tell}按「執行」就會照著轉。`); $('textback').hidden = !backText; drawRuns(); save();
+  if (box.offsetHeight < box.scrollHeight) setBox(Math.min(320, box.scrollHeight + 4));
+  $('scramble').scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); $('run').focus({ preventScroll: true });
+}
+let lastPaste = '', backText = '';
+$('textback').onclick = () => { $('seq').value = backText; backText = ''; $('textback').hidden = true; fileMsg(''); preview(); save(); };
 // 左手版：同一條公式左右鏡像，情形和擺法也左右對調
 function leftHTML(c, i, hide) {
   const w = Course.reword;
   return `<div class="lefty"><h5>左手版<code>-(${c.id})</code></h5><p>${w(c.see)}</p><dl>${c.use.map(([a, b]) => `<div><dt>${w(a)}</dt><dd>${hide && /[RUFL]'/.test(b) ? '倒著做' : w(b)}</dd></div>`).join('')}</dl>
       ${hide ? '' : `<p class="alg"><code>${w(c.show || c.alg)}</code>${chanting ? `<span class="say">${c.left}</span>` : ''}</p>`}${c.pick ? `<p class="tip"><b>選哪一手</b>${c.pick}</p>` : ''}
-      <div class="row"><button data-demo="${i}" data-left>看左手示範</button><button data-pool="${i}" data-left>練左手版</button></div></div>`;
+      <div class="row"><button data-demo="${i}" data-left>看左手示範</button><button data-pool="${i}" data-left>練左手版</button>${hide ? '' : PASTE('m' + i)}</div></div>`;
 }
 function reviewHTML() {
   return `<div class="row back"><h3>${veiled ? '先背出來，再按一下對答案' : '7 條公式'}</h3><button data-veil aria-pressed="${veiled}">${veiled ? '顯示全部公式' : '遮住公式，考考自己'}</button></div>
-    <div class="row"><button data-chant aria-pressed="${chanting}">${chanting ? '隱藏口訣' : '顯示口訣'}</button><button data-lefts aria-pressed="${lefts}">${lefts ? '隱藏左手版' : '顯示左手版'}</button></div>${chanting ? CHANT_HELP : ''}
+    <div class="row"><button data-lefts aria-pressed="${lefts}">${lefts ? '隱藏左手版' : '顯示左手版'}</button></div>
     <ol class="review">${level().cases.map((c, i) => { const hide = veiled && !peeked.has(i), s = ready(examples[i]);
       return `<li${course.mode === 'demo' && course.pick === i ? ' class="on"' : ''}><div class="row back"><h4>${i + 1}. ${c.id}<small>第 ${LEVELS.findIndex(l => l.stage === c.stage) + 1} 關</small></h4><button data-know="${i}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button></div>
       <div class="when">${c.view ? topView(s, c.view === 'top') : isoView(s, null, [examples[i].steps[0].focus[0]])}<div><p>${c.see}</p><dl>${c.use.map(([a, b]) => `<div><dt>${a}</dt><dd>${hide && /[RUFL]'/.test(b) ? '倒著做' : b}</dd></div>`).join('')}</dl></div></div>
       ${hide ? `<button class="alg" data-peek="${i}">按一下看公式</button>` : `<p class="alg"><code>${c.show || c.alg}</code>${chanting ? `<span class="say">${c.chant}</span>` : ''}</p><p class="tip"><b>記法</b>${c.tip}</p>`}
-      <div class="row"><button data-demo="${i}">看示範</button><button data-pool="${i}">練這一條</button></div>${lefts ? leftHTML(c, i, hide) : ''}</li>`; }).join('')}</ol>`;
+      <div class="row"><button data-demo="${i}">看示範</button><button data-pool="${i}">練這一條</button>${hide ? '' : PASTE('c' + i)}</div>${lefts ? leftHTML(c, i, hide) : ''}</li>`; }).join('')}</ol>`;
 }
 function poolDrill() {
   const d = drill, c = level().cases[d.one], many = d.pool.length > 1, told = d.ok || d.hint || !many;
@@ -1083,14 +1137,14 @@ $('printgo').onclick = async () => {
   catch (err) { printMsg(err?.code === 'declined' ? '沒有下載。' : err?.code === 'rate_limited' ? '剛才的下載還沒結束，請稍等再試一次。' : '這裡不能下載自選的講義，請用下面做好的 PDF。', err?.code !== 'declined'); }
 };
 function drawCourse() {
-  $('printrow').hidden = course.mode === 'drill'; $('lesson').innerHTML = ''; // 兩頁共用「下一步」的說明列
+  document.querySelector('[data-print]').hidden = course.mode === 'drill'; $('lesson').innerHTML = ''; // 兩頁共用「下一步」的說明列
   const lv = level(), n = course.level, key = lv.key;
   $('levels').innerHTML = LEVELS.map((l, i) => `<li><button data-l="${i}" class="${course.done.includes(i) ? 'done' : ''}" ${i === n ? 'aria-current="step"' : ''}><small>${course.done.includes(i) ? '✓' : i + 1}</small>${l.name}</button></li>`).join('');
   { const box = $('levels'), cur = box.querySelector('[aria-current]').parentNode; box.scrollLeft = cur.offsetLeft - box.offsetLeft - 16; }
-  const cases = (library() ? [] : lv.cases || []).map((c, i) => lv.grid && c.diff ? '' : `<li><button data-demo="${i}" aria-pressed="${course.pick === i && course.mode === 'demo'}">${thumb(i)}<span><b>${c.name}</b>${c.see}${c.alg ? `<code>${c.alg}</code>` : ''}</span></button></li>`).join('');
+  const cases = (library() ? [] : lv.cases || []).map((c, i) => lv.grid && c.diff ? '' : `<li><button data-demo="${i}" aria-pressed="${course.pick === i && course.mode === 'demo'}">${thumb(i)}<span><b>${c.name}</b>${c.see}${c.alg ? `<code>${c.alg}</code>` : ''}</span></button>${c.alg ? PASTE('c' + i) : ''}</li>`).join('');
   // 練習時收起說明，讓題目和按鈕靠近方塊
   $('level').innerHTML = course.mode === 'drill' ? `<div class="row back"><p class="goal">第 ${n + 1} 關：${lv.name}</p><button data-l="${n}">回到說明</button></div>` : `<p class="goal">第 ${n + 1} 關，共 ${LEVELS.length} 關</p><h2>${lv.name}</h2><p class="see">${lv.goal}</p>${lv.picture ? shotHTML(lv.stage, lv.picture) : ''}${lv.text.map(t => `<p>${t}</p>`).join('')}` +
-    (key ? `<p class="alg"><b>${Lesson.NAME[key]}</b><code>${Lesson.ALG[key]}</code></p>` : '') +
+    (key ? `<p class="alg"><b>${Lesson.NAME[key]}</b><code>${Lesson.ALG[key]}</code></p>${PASTE('key')}` : '') +
     (lv.insert ? insertHTML() : '') +
     (lv.parts ? `<ul class="cases">${lv.parts.map(([a, b], i) => `<li><button data-part="${i}" aria-pressed="${course.mode === 'read' && course.pick === i}"><span><b>${a}</b>${b}</span></button></li>`).join('')}</ul>` : '') +
     (lv.moves ? `<div class="chips">${lv.moves.map(m => `<button data-try="${m}" aria-label="${m}，${say(m)}">${m}</button>`).join('')}</div><p id="trysay" class="goal" role="status">按一下，看 3D 方塊怎麼轉。</p>` : '') +
@@ -1103,11 +1157,13 @@ function drawCourse() {
   { const before = $(lv.kind === 'review' ? 'drill' : 'scramble'); if (before.nextElementSibling !== $('cards')) before.after($('cards')); } // 總複習的公式卡緊接在說明後面
   $('cards').innerHTML = !library() || course.mode === 'drill' ? '' : lv.kind === 'review' ? reviewHTML() : cardsHTML(); $('sheet').hidden = !!lv.speed || lv.kind === 'review';
   if (course.mode === 'demo') { drawBar(); if (pos < lesson.flat.length) drawSay(lesson.flat[pos].move); }
+  for (const id of ['level', 'drill', 'cards', 'sheet']) addChants($(id));
+  { const b = document.querySelector('[data-chant]'); b.textContent = chanting ? '隱藏口訣' : '顯示口訣'; b.setAttribute('aria-pressed', chanting); $('chanthelp').hidden = !chanting || !['level', 'drill', 'cards'].some(id => $(id).querySelector('.say')); }
   paint();
 }
 function demoHTML() {
   const { steps, flat, bounds } = lesson, k = currentStep(), st = steps[k], i = course.pick, c = level().cases[i], lib = library(), name = course.left && lib && level().kind === 'review' ? `-(${c.id})` : c.name || c.id, hand = onLeft() ? ' data-left' : '';
-  const again = `<button data-demo="${i}"${hand}>換一個例子</button>${lib ? `<button data-know="${i}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button><button class="main" data-pool="${i}"${hand}>練這一種</button>` : '<button class="main" data-round="0">我來練習</button>'}`;
+  const again = `<button data-demo="${i}"${hand}>換一個例子</button>${lib ? `<button data-know="${i}" aria-pressed="${learned.has(c.id)}">${learned.has(c.id) ? '✓ 記住了' : '標記為記住了'}</button><button class="main" data-pool="${i}"${hand}>練這一種</button>` : '<button class="main" data-round="0">我來練習</button>'}${PASTE('demo')}`;
   if (!st) return `<h2>示範完成</h2><p>「${name}」就是這樣做。</p><div class="row"><button data-p="0">再看一次</button>${again}</div>`;
   return `<p class="goal">示範：${name}${steps.length > 1 ? `（第 ${k + 1} 小步，共 ${steps.length} 小步）` : ''}。按下面的「下一步」或「自動播放」。${level().pair ? '外框上變成黑底的號碼，是下一步要把 1、2 轉到的位置。' : legend(st)}</p><h2>${st.title}</h2><p class="see">${st.see}</p>${partsHTML(st.parts, bounds[k], pos)}<p id="say" aria-live="polite"></p><div class="row">${again}</div>`;
 }
@@ -1126,7 +1182,7 @@ function drillHTML() {
 function turnHTML(r) {
   const lv = level(), d = drill, h = d.hint, p = h && Course.along(h.start, h.moves, state), key = m => `<button data-turn="${m}" aria-label="${m}，${say(m)}">${m}</button>`;
   const help = !h ? '' : `<div class="hint">${h.given ? '' : `<h3>${h.step.title}</h3><p>${h.step.see}</p>${legend(h.step) ? `<p class="goal">${legend(h.step)}</p>` : ''}`}${h.open ? partsHTML(h.step.parts, 0, p.at) : ''}${p.at < 0 ? `<p class="bad">和${h.given ? '題目' : '提示'}不一樣了。按「復原一步」退回${h.given ? '' : '，或按「重新提示」從現在的樣子往下教'}。</p>` : p.half ? '<p>半圈轉了一半，再轉一次。</p>' : ''}
-    <div class="row">${h.open ? '' : '<button data-do="open">看公式</button>'}${p.at < 0 ? '' : `<button data-do="auto">${d.auto ? '暫停' : '做給我看'}</button>`}</div></div>`;
+    <div class="row">${h.open ? '' : '<button data-do="open">看公式</button>'}${p.at < 0 ? '' : `<button data-do="auto">${d.auto ? '暫停' : '做給我看'}</button>${h.open ? PASTE('hint') : ''}`}</div></div>`;
   const more = lv.speed ? extraKeys(lv) : [];
   return `${d.note ? `<p id="say" role="status">${d.note}</p>` : ''}
     <div class="keys six">${['R', 'U', 'F', 'L', 'y', "R'", "U'", "F'", "L'", "y'"].map(key).join('')}</div>${more.length ? `<div class="keys more">${more.flatMap(m => [m, m + "'"]).map(key).join('')}</div>` : ''}
@@ -1138,7 +1194,8 @@ $('p-course').onclick = async e => {
   if (act === 'auto') { if (drill.auto) drill.auto = false; else showMe(); return; }
   if (animating || drill?.auto || running) return;
   if (b.dataset.timer) { timerAct(b.dataset.timer); return; }
-  if ('chant' in b.dataset) { chanting = !chanting; drawCourse(); $('cards').querySelector('[data-chant]').focus({ preventScroll: true }); save(); return; }
+  if ('chant' in b.dataset) { chanting = !chanting; drawCourse(); save(); return; }
+  if (b.dataset.paste) { pasteFormula(b.dataset.paste); return; }
   if ('lefts' in b.dataset) { lefts = !lefts; drawCourse(); $('cards').querySelector('[data-lefts]').focus({ preventScroll: true }); save(); return; }
   if ('veil' in b.dataset) { veiled = !veiled; peeked.clear(); drawCourse(); return; }
   if (b.dataset.peek) { peeked.add(+b.dataset.peek); drawCourse(); $('cards').querySelectorAll('.review>li')[b.dataset.peek].querySelector('[data-demo]').focus({ preventScroll: true }); return; }
