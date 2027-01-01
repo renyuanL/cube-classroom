@@ -5,6 +5,7 @@ const Handout = (() => {
     { id: 'new', name: '新手講義', note: '從認識方塊到完整還原，每一關的說明、完成圖和各種情形' },
     { id: 'review', name: '公式總表', note: '新手課程的 7 條公式，附口訣和記法' },
     { id: 'speed', name: '加速講義', note: 'F2L 九宮格、兩段式 OLL 和 PLL' },
+    { id: 'theory', name: '群論講義', note: '大學程度，13 個單元的定義、定理、證明和習題，解答在最後' },
     { id: 'f2l', name: '完整 F2L', note: '41 種情形' },
     { id: 'oll', name: '完整 OLL', note: '57 種情形' },
     { id: 'pll', name: '完整 PLL', note: '21 種情形' },
@@ -106,6 +107,14 @@ const Handout = (() => {
       return `<div class="keep"><h3>${g}</h3>${rows(list.slice(0, 3), 3, ' small')}</div>${rows(list.slice(3), 3, ' small')}`; }).join('')}`;
   }
 
+  // 群論：證明全部展開，習題跟在每個單元後面，解答集中在最後
+  function theory() {
+    const T = Theory, abc = i => '（' + 'ABCD'[i] + '）', no = (n, i) => `${n + 1}-${i + 1}`, kind = { choice: '選擇', number: '計算', word: '寫公式', proof: '證明' };
+    const answer = q => q.kind === 'choice' ? abc(q.a) : q.kind === 'number' ? `${q.a.toLocaleString('en-US')}。` : q.kind === 'word' ? `例如 ${T.inline('`' + q.sample + '`')}。` : '';
+    return '<h2 class="part">群論講義</h2>' + T.LEVELS.map((lv, n) => `<section class="lesson theory">${heading(n + 1, lv)}${T.body(lv, true)}<h3>習題</h3>${lv.quiz.map((q, i) => `<p class="ask"><b>${no(n, i)}　${kind[q.kind]}</b>　${T.inline(q.q)}</p>${q.options ? `<p class="opts">${q.options.map((o, k) => `${abc(k)}${T.inline(o)}`).join('　')}</p>` : q.hint ? `<p class="opts">提示：${T.inline(q.hint)}</p>` : ''}`).join('')}${T.refs(lv)}</section>`).join('')
+      + `<section class="lesson theory answers"><h2>${tick}習題解答</h2>${T.LEVELS.map((lv, n) => `<h3>${n + 1}. ${lv.name}</h3>${lv.quiz.map((q, i) => `<p class="ask"><b>${no(n, i)}</b>　${answer(q)}${T.inline(q.why || q.a)}</p>`).join('')}`).join('')}</section>`;
+  }
+
   const CSS = `@page{size:A4;margin:14mm 13mm 15mm;@bottom-center{content:counter(page);font:9pt sans-serif;color:#666}}
 *{box-sizing:border-box;min-width:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;background:#fff;color:#22101a;font:10.5pt/1.55 "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif}
@@ -129,6 +138,7 @@ table{border-collapse:collapse;width:100%;font-size:9.5pt;break-inside:avoid}th,
 .sheet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3.5mm}.sheet>li{display:grid;align-content:start;gap:1.8mm;border:.8pt solid #22101a;border-radius:2mm;padding:3mm;break-inside:avoid;font-size:9.5pt;line-height:1.45}.when{display:flex;gap:3mm;align-items:start}.when>div{flex:1;display:grid;gap:1.2mm}dl>div{display:flex;gap:2mm}dt{font-weight:700}.left{display:grid;gap:1.2mm;border-top:.6pt solid #cdb9c2;padding-top:1.8mm}.sheet .alg code{font-size:11pt}
 .blank{display:block;height:7mm;border-bottom:.8pt solid #22101a}.alg .blank{height:6.5mm}
 .steps li{display:flex;align-items:center;gap:2.5mm;padding:1mm 0}.steps b{min-width:24mm}
+.theory .box{border-left:1.2mm solid #cdb9c2;padding:.5mm 0 .5mm 3.5mm}.theory .thm{border-color:#b32a62}.theory .box>*+*,.proof-text>*+*{margin-top:1.5mm}.theory h4{margin:0;font-size:11pt;break-after:avoid}h4 small{margin-right:2.5mm;font-size:9pt;color:#b32a62}.proof-text{font-size:10pt}.points{padding-left:6mm}ul.points{list-style:disc}ol.points{list-style:decimal}.eq{text-align:center;font-size:11.5pt}.m{font-family:Rubik,"Noto Sans TC",Arial,sans-serif}.m sup,.m sub{font-size:.72em;line-height:0}.aside{background:#fbd9e6;border-radius:1.5mm;padding:1.6mm 3mm}.theory code{font-size:10.5pt}.theory td,.theory th{text-align:left;vertical-align:top}.theory thead{break-after:avoid}.theory table{break-inside:auto}.theory tr{break-inside:avoid}.ask,.opts{break-inside:avoid}.opts{padding-left:6mm}.papers li+li{margin-top:2mm}.papers cite,.papers small{display:block}.refs{font-size:9.5pt}.theory a{color:inherit}
 footer{margin-top:6mm;border-top:.6pt solid #cdb9c2;padding-top:2mm;font-size:8.5pt;color:#55424b;break-inside:avoid}
 #tools{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;background:#fbd9e6;padding:12px 16px;font-size:16px}#tools button{font:700 16px/1 inherit;font-family:inherit;min-height:44px;padding:0 20px;border:0;border-radius:10px;background:#22101a;color:#fff;cursor:pointer}
 @media screen{main{padding:24px 16px 48px}}@media screen and (max-width:640px){.cards,.cards.three,.sheet{grid-template-columns:minmax(0,1fr)}.turns{grid-template-columns:repeat(2,minmax(0,1fr))}header{display:block}}
@@ -137,7 +147,7 @@ footer{margin-top:6mm;border-top:.6pt solid #cdb9c2;padding-top:2mm;font-size:8.
   // o：{ parts: ['new', …], chant, left, blank, letters }；v：{ shot, thumb, say, hold, color }
   function build(o, v) {
     chanting = o.chant && !o.blank;
-    const make = { new: () => beginner(v, o), review: () => review(v, o), speed: () => speed(v, o), f2l: () => library(v, o, 'f2l'), oll: () => library(v, o, 'oll'), pll: () => library(v, o, 'pll') };
+    const make = { new: () => beginner(v, o), review: () => review(v, o), speed: () => speed(v, o), theory, f2l: () => library(v, o, 'f2l'), oll: () => library(v, o, 'oll'), pll: () => library(v, o, 'pll') };
     const body = PARTS.filter(p => o.parts.includes(p.id)).map(p => `<div class="piece">${make[p.id]()}</div>`).join('');
     return `<!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>魔術方塊講義</title>
@@ -146,7 +156,7 @@ footer{margin-top:6mm;border-top:.6pt solid #cdb9c2;padding-top:2mm;font-size:8.
 <div id="tools"><button onclick="print()">列印</button><span>紙張選 A4。要彩色的底色，請在列印視窗勾選「背景圖形」。也可以選「另存為 PDF」。</span></div>
 <main><header><div><h1>魔術方塊講義</h1><p>呂可名、呂仁園　編著</p><p>拿法：${v.hold}</p></div><p class="who">姓名 <u></u><br>日期 <u></u></p></header>
 ${o.letters ? lettered(body, v.color) : body}
-<footer>公式整理自：F2L 為德魯魔方 DeroCube（取自 reco.nz 的選手解法），OLL 與 PLL 為 Feliks Zemdegs 與 Andy Klise。說明與圖為自製。互動版：claude.ai/artifact/76ZiHQhZhYekVCcpFq5qqf</footer></main></body></html>`;
+<footer>公式整理自：F2L 為德魯魔方 DeroCube（取自 reco.nz 的選手解法），OLL 與 PLL 為 Feliks Zemdegs 與 Andy Klise。${o.parts.includes('theory') ? '群論講義參考 W. D. Joyner、MIT SP.268、Michael Hutchings、Michael Travis、Norman Lee 的講義與論文，文字為本站重新撰寫。' : ''}說明與圖為自製。互動版：claude.ai/artifact/76ZiHQhZhYekVCcpFq5qqf</footer></main></body></html>`;
   }
   return { PARTS, build, chantRules };
 })();

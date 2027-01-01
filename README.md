@@ -6,13 +6,14 @@
 
 - **新手課程**：12 關，從認識方塊到用層先法完整還原，並有整理 7 條公式的總複習，每關有說明、3D 示範和隨機練習題。
 - **加速課程**：15 關，用「F2L 九宮格」教 41 種 F2L，再教兩段式 OLL 和 PLL，附完整公式庫、辨認練習和計時器。第 1 關附「三軸對稱」，示範去、勾、壓怎麼隨整顆轉動互換（由呂仁園提出）。
+- **群論課程**：13 關，給大學程度的學生。從群的定義、置換、奇偶性、守恆律講到魔術方塊基本定理、交換子、共軛、Cayley 圖和子群鏈，有完整證明、可以操作的實驗和自動批改的習題。最後一關列出參考資料裡驗算出來的錯誤，練習批判閱讀。
 - **自由轉動**：用按鈕或公式轉方塊，自動計算公式重複幾次會恢復原狀，公式可以存檔。
 - **填入我的方塊**：把手上方塊的顏色填進去，檢查有沒有填錯。貼紙上可以加數字（每點一下加 1）或文字標記；格子可以留灰色，一樣能自由轉動，方便觀察特定的圖樣。
 - **生成公式與文字格式**：列出能把完成的方塊轉成目前狀態的公式，以及 54 格的文字格式。面的順序是 R U F L D B，前三個字母是右手座標 x、y、z 的正方向；另外附上其他軟體常用的 U R F D L B 順序，可以貼到 cube-solver。
 - **生成公式與文字格式**：顯示原式、電腦找的生成公式和文字格式。「找重複公式」會試遍 5 步以內的短公式（用到 M E S 的是 4 步以內），看這顆是不是重複幾次轉出來的。
 - **跟著還原**：從目前的方塊一步步帶著還原，每一步都有說明和動畫。可以選新手解法、進階解法（F2L 九宮格加兩段式 OLL、PLL）或完整公式，平均約 136、78、66 步（整顆轉動不算）。「一鍵到底」可以連續播到完成，每次更新 1、5、10 步，或直接完成。「步數最少」由電腦搜尋，可以限定只轉哪些層（R U F L D B M E S x y z）。
 - **口訣與貼上公式**：兩門課程的公式都並列中文口訣，按「隱藏口訣」就會收起。勾、壓的反向可以切換寫法：標準寫法 `勾'` 比較短，適合讀和背；指法寫法 `-勾` 看得出用哪一手。公式旁的「貼到『照公式轉』」會連同註解貼進文字框，並把方塊擺成可以做這條公式的樣子。
-- **列印講義**：課程頁的「列印講義」可以自選內容，排成 A4。能附口訣和左手版、在貼紙寫上顏色的字供黑白列印，或把公式留白用來默寫。做好的講義在 [`handout`](handout)，每份都有 PDF 和可以修改的 Word 檔（文字和表格可改，方塊圖是圖片）：[新手講義和公式總表](handout/beginner.pdf)、[加速講義](handout/speed.pdf)、[完整公式庫](handout/algs.pdf)。
+- **列印講義**：課程頁的「列印講義」可以自選內容，排成 A4。能附口訣和左手版、在貼紙寫上顏色的字供黑白列印，或把公式留白用來默寫。做好的講義在 [`handout`](handout)，每份都有 PDF 和可以修改的 Word 檔（文字和表格可改，方塊圖是圖片）：[新手講義和公式總表](handout/beginner.pdf)、[加速講義](handout/speed.pdf)、[群論講義](handout/theory.pdf)、[完整公式庫](handout/algs.pdf)。
 
 ## 使用
 
@@ -38,6 +39,8 @@ npm test
 - `optimal.js`：步數最少解法。先用雙向搜尋找可以證明的最短解，找不到再用兩段式搜尋（Kociemba）在時限內盡量縮短，並用 Schreier-Sims 判斷只用選定的層能不能還原。每一層轉 90 或 180 度算一步，整顆轉動不算。`node test/optimal.test.js` 驗證。
 - `chant.js`：把標準公式翻成中文口訣，兩門課程的公式旁並列顯示，可以隱藏。`node test/chant.test.js` 驗證每條口訣和公式轉出相同的方塊。
 - `speed.js`：加速課程 15 關、辨認情形、出題與計時器平均。F2L 九宮格的編號法與 a、c、e 系列由呂仁園提供，整理成兩種結尾與第一組對照。`node test/speed.test.js` 驗證每條公式，並確認三組公式不重複、完整涵蓋所有情形。
+- `group.js`：群論計算，把轉法當成 54 格的置換：循環、階、四元組 (v, ρ, w, σ)、交換子、共軛、Schreier–Sims 求子群大小、Cayley 圖。
+- `theory.js`：群論課程的課文、證明、實驗和習題，`node test/theory.test.js` 核對每個實驗範例、填數字和寫公式的答案，以及課文裡的群大小。畫面在 `theory-view.js`。
 - `record.js`：存檔格式（方塊狀態、完整解法、進度），`node test/record.test.js` 測試。登入時存在使用者自己的私人空間，直接開檔案時存在瀏覽器，也能存成 .json 檔。
 - `handout.js`：列印講義的內容和版面，產生一份可以單獨打開的網頁。
 - `tools/make-handouts.js`：用上面的講義做出 `handout/` 裡的 PDF 和 Word 檔，課文或公式改過以後要重新執行（需要 npm 的 `playwright` 和 `docx`）。
@@ -57,6 +60,7 @@ npm test
 
 - 方塊模型、合法性檢查與解法分段源自呂可名的 [cube-solver](https://github.com/renyuanL/cube-solver)。
 - F2L 公式：德魯魔方 DeroCube 整理（取自 reco.nz 的選手解法）。OLL 與 PLL 公式：Feliks Zemdegs 與 Andy Klise。
+- 群論課程參考：W. D. Joyner《Mathematics of the Rubik's cube》、MIT SP.268《The Mathematics of the Rubik's Cube》、Michael Hutchings《The mathematics of Rubik's Cube》、Michael Travis《The Mathematics of the Rubik's Cube》、Norman Lee《Group Theory and Solutions of the Rubik's Cube》。原文著作權屬於各作者，這裡只註明出處，不附檔案。
 - 說明文字與圖為自製。
 
 ## 存檔格式（.json）

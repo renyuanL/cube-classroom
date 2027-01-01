@@ -770,7 +770,7 @@ $('lesson').onclick = e => {
 
 /* ── 新手課程 ──
    每關三種畫面：read 看說明、demo 看示範（用下面的播放列）、drill 練習。課程用自己的方塊，不會動到使用者的方塊。 */
-const TRACKS = { course: { levels: Course.LEVELS }, speed: { levels: Speed.LEVELS } }; // 新手課程、加速課程共用同一套畫面
+const TRACKS = { course: { levels: Course.LEVELS }, speed: { levels: Speed.LEVELS }, theory: { levels: Theory.LEVELS } }; // 三門課共用同一套畫面；群論課程的內容由 theory-view.js 畫
 const inCourse = () => tab in TRACKS;
 let LEVELS = Course.LEVELS;
 let kept = null; // 進入課程前的方塊
@@ -826,7 +826,7 @@ async function looseAct(act) {
   else { spin(playLog.splice(0).reverse().map(Cube.invert)); paint(); }
   drawLoose(); if (inCourse()) drawRuns(); save();
 }
-function drawLoose() { const el = $('loose'); if (el) el.innerHTML = looseHTML(); }
+function drawLoose() { const el = $('loose'); if (el) el.innerHTML = looseHTML(); if (tab === 'theory') TheoryView.invariants(); }
 function openLevel(n) {
   if (animating) return;
   playing = false; playLog = []; course.level = n; course.mode = 'read'; course.pick = -1; drill = null; shown = [];
@@ -1125,7 +1125,7 @@ const canPrint = () => !!downloads || !window.claude?.use;
 function drawPrint() { $('printgo').textContent = window.claude?.use ? '下載講義' : '開啟講義'; $('printgo').disabled = !canPrint() || !printParts().length; if (!canPrint()) printMsg('這裡不能下載自選的講義，請用下面做好的 PDF。'); }
 document.querySelector('[data-print]').onclick = () => {
   if (animating) return; playing = false; draw(); printMsg('');
-  const want = level().speed ? ['speed'] : ['new', 'review']; $('printparts').querySelectorAll('input').forEach(e => { e.checked = want.includes(e.value); });
+  const want = tab === 'theory' ? ['theory'] : level().speed ? ['speed'] : ['new', 'review']; $('printparts').querySelectorAll('input').forEach(e => { e.checked = want.includes(e.value); });
   drawPrint(); $('printbox').showModal();
 };
 $('printbox').onchange = () => { printMsg(''); drawPrint(); };
@@ -1136,11 +1136,16 @@ $('printgo').onclick = async () => {
   try { await downloads.save({ filename: '魔術方塊講義.html', data: html }); printMsg('已下載「魔術方塊講義.html」。用瀏覽器打開，再按上面的「列印」。'); }
   catch (err) { printMsg(err?.code === 'declined' ? '沒有下載。' : err?.code === 'rate_limited' ? '剛才的下載還沒結束，請稍等再試一次。' : '這裡不能下載自選的講義，請用下面做好的 PDF。', err?.code !== 'declined'); }
 };
-function drawCourse() {
-  document.querySelector('[data-print]').hidden = course.mode === 'drill'; $('lesson').innerHTML = ''; // 兩頁共用「下一步」的說明列
-  const lv = level(), n = course.level, key = lv.key;
+function drawLevels() {
+  const n = course.level;
   $('levels').innerHTML = LEVELS.map((l, i) => `<li><button data-l="${i}" class="${course.done.includes(i) ? 'done' : ''}" ${i === n ? 'aria-current="step"' : ''}><small>${course.done.includes(i) ? '✓' : i + 1}</small>${l.name}</button></li>`).join('');
   { const box = $('levels'), cur = box.querySelector('[aria-current]').parentNode; box.scrollLeft = cur.offsetLeft - box.offsetLeft - 16; }
+}
+function drawCourse() {
+  if (level().kind === 'theory') return TheoryView.draw();
+  delete $('level').dataset.theory; TheoryView.unpin(); document.querySelector('[data-chant]').hidden = false;
+  document.querySelector('[data-print]').hidden = course.mode === 'drill'; $('lesson').innerHTML = ''; // 兩頁共用「下一步」的說明列
+  const lv = level(), n = course.level, key = lv.key; drawLevels();
   const cases = (library() ? [] : lv.cases || []).map((c, i) => lv.grid && c.diff ? '' : `<li><button data-demo="${i}" aria-pressed="${course.pick === i && course.mode === 'demo'}">${thumb(i)}<span><b>${c.name}</b>${c.see}${c.alg ? `<code>${c.alg}</code>` : ''}</span></button>${c.alg ? PASTE('c' + i) : ''}</li>`).join('');
   // 練習時收起說明，讓題目和按鈕靠近方塊
   $('level').innerHTML = course.mode === 'drill' ? `<div class="row back"><p class="goal">第 ${n + 1} 關：${lv.name}</p><button data-l="${n}">回到說明</button></div>` : `<p class="goal">第 ${n + 1} 關，共 ${LEVELS.length} 關</p><h2>${lv.name}</h2><p class="see">${lv.goal}</p>${lv.picture ? shotHTML(lv.stage, lv.picture) : ''}${lv.text.map(t => `<p>${t}</p>`).join('')}` +
@@ -1217,6 +1222,8 @@ $('p-course').onclick = async e => {
   else if (act === 'undo') { const d = drill; if (!d.log.length) return; d.note = ''; await animate(Cube.invert(d.log.pop()), 220); drawCourse(); save(); }
   else if (act === 'retry') { state = [...drill.start]; drill.log = []; drill.note = ''; if (!drill.hint?.given) drill.hint = null; drawCourse(); save(); }
 };
+const TheoryView = theoryView({ $, esc, level, clean, animate, spin, paint, drawLoose, drawRuns, drawLevels, save, get course() { return course; }, get LEVELS() { return LEVELS; }, get tab() { return tab; }, get animating() { return animating; },
+  get running() { return running; }, set running(v) { running = v; }, get playLog() { return playLog; }, set playLog(v) { playLog = v; }, get state() { return state; }, set state(v) { state = v; } });
 $('sheet').querySelector('div').innerHTML = `<table><tbody>${[['上下互換', Lesson.ALG.corner, '白色朝右'], ['倒著做', "(R U R' U')^(-1)", '白色朝前'], ['做 3 次', "(R U R' U')^3", '白色朝上'], ['右插', Lesson.ALG.right, '朝上的顏色和右面相同'], ['左插', Lesson.ALG.left, '朝上的顏色和前面相同'],
   ...[['cross', '線擺橫的，L 擺左後'], ['sune', '魚頭擺左前'], ['corners', '同色的兩角在左'], ['edges', '完成的一面在後']].map(([k, w]) => [Lesson.NAME[k], Lesson.ALG[k], w])].map(([a, b, c]) => `<tr><th>${a}</th><td><code>${b}</code></td><td>${c}</td></tr>`).join('')}</tbody></table>`;
 $('mine').dataset.text = `${Object.keys(Lesson.NAME).map(k => `${Lesson.NAME[k]} = ${Lesson.ALG[k]}`).join('\n')}\n#--------\n上十字   # 想做哪一條，就寫哪個名字`;
@@ -1407,9 +1414,10 @@ function show(t) {
 function draw() {
   placeBox();
   $('p-course').setAttribute('aria-labelledby', 'tab-' + (inCourse() ? tab : 'course'));
-  for (const n of ['course', 'speed', 'free', 'fill', 'learn']) { if (n !== 'speed') $('p-' + n).hidden = n === 'course' ? !inCourse() : n !== tab; $('tab-' + n).setAttribute('aria-selected', n === tab); }
+  $('stage').classList.toggle('theory', tab === 'theory');
+  for (const n of ['course', 'speed', 'theory', 'free', 'fill', 'learn']) { if (n === 'course' || !TRACKS[n]) $('p-' + n).hidden = n === 'course' ? !inCourse() : n !== tab; $('tab-' + n).setAttribute('aria-selected', n === tab); }
   $('bar').hidden = !showing(); $('stage').classList.toggle('learn', showing()); if (tab !== 'learn') $('hold').textContent = holdText(inCourse() ? clean() : solved());
-  ({ free: () => { paint(); drawFree(); }, fill: drawFill, learn: drawLearn, course: drawCourse, speed: drawCourse })[tab]();
+  ({ free: () => { paint(); drawFree(); }, fill: drawFill, learn: drawLearn, course: drawCourse, speed: drawCourse, theory: drawCourse })[tab]();
 }
 document.querySelector('nav').onclick = e => e.target.dataset.tab && show(e.target.dataset.tab);
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { show(b.dataset.go); scrollTo(0, 0); });
@@ -1420,7 +1428,7 @@ addEventListener('keydown', e => {
 });
 const KEY = 'cube-trainer-1';
 const PLAN = 5; // 教學步驟改版時加 1：舊進度的步數對不上，就從當時的方塊狀態重新安排
-const snap = () => ({ plan: PLAN, tab, formula: toldFor(tab === 'learn' && lesson ? lesson.start : inCourse() ? kept : state), state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, leap, layers, found: found && { ...found, job: undefined }, course_: snapTrack('course'), speed_: snapTrack('speed'), speedv: 2, learned: [...learned], chanting, chantstyle: Chant.style, lefts, times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
+const snap = () => ({ plan: PLAN, tab, formula: toldFor(tab === 'learn' && lesson ? lesson.start : inCourse() ? kept : state), state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, leap, layers, found: found && { ...found, job: undefined }, course_: snapTrack('course'), speed_: snapTrack('speed'), speedv: 2, theory_: snapTrack('theory'), quiz: TheoryView.solved, learned: [...learned], chanting, chantstyle: Chant.style, lefts, times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
 function save() { if (tab === 'free') note(); try { localStorage.setItem(KEY, JSON.stringify(snap())); } catch { /* 無法保存時照常使用 */ } }
 function boot(d) {
   if (!d?.state) try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }
@@ -1429,7 +1437,7 @@ function boot(d) {
   if (known) hold = { top: h.top, front: h.front };
   for (const k of ['on', 'off']) if (d?.angle?.[k]?.length === 2 && d.angle[k].every(Number.isFinite)) angle[k] = d.angle[k];
   if (d && ok(d.state)) {
-    readTrack('course', d.course_ || shifted(d.course)); readTrack('speed', d.speedv === 2 ? d.speed_ : moved(d.speed_)); readExtra(d); ({ tab = 'learn', sample = false } = d); speed = [900, 500, 220].includes(d.speed) ? d.speed : 500; $('seq').value = d.seq || ''; $('seqname').value = typeof d.seqname === 'string' ? d.seqname : ''; if (Number.isFinite(d.box)) setBox(d.box);
+    readTrack('course', d.course_ || shifted(d.course)); readTrack('speed', d.speedv === 2 ? d.speed_ : moved(d.speed_)); readTrack('theory', d.theory_); TheoryView.read(d.quiz); readExtra(d); ({ tab = 'learn', sample = false } = d); speed = [900, 500, 220].includes(d.speed) ? d.speed : 500; $('seq').value = d.seq || ''; $('seqname').value = typeof d.seqname === 'string' ? d.seqname : ''; if (Number.isFinite(d.box)) setBox(d.box);
     state = [...d.state]; marks = Records.cleanMarks(d.marks); if (Number.isInteger(d.nextNo) && d.nextNo >= 0 && d.nextNo <= 999) nextNo = d.nextNo;
     { const s = tab === 'learn' && ok(d.start) ? [...d.start] : state; if (d.formula && Records.tells(s, d.formula)) tell(s, d.formula); }
     if (tab === 'free') base = ok(d.base?.s) ? { s: [...d.base.s], m: Records.cleanMarks(d.base.m), n: 1 } : shot();

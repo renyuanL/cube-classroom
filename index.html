@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>魔術方塊教室</title>
-<meta name="claude:search" content="三階魔術方塊的互動教學網頁。新手課程分 12 關，每關有說明、3D 示範和隨機練習題，練習時可以看提示。加速課程教 F2L、兩段式 OLL 和 PLL，附 41 種 F2L、57 種 OLL、21 種 PLL 的公式庫、辨認練習和計時器。課程可以印成 A4 講義。可以拖曳轉動 3D 方塊，旁邊三面鏡子同時映出左、後、下三面，把手上方塊的顏色填進去，檢查有沒有填錯，再用層先法一步步帶著還原，每一步都有說明和動畫。方塊和解法可以存檔，之後再載入接著做。粉紅色背景配黑色方塊。也可稱為 Rubik's cube solver、魔方還原教學、LBL 初學者解法。">
+<meta name="claude:search" content="三階魔術方塊的互動教學網頁。新手課程分 12 關，每關有說明、3D 示範和隨機練習題，練習時可以看提示。加速課程教 F2L、兩段式 OLL 和 PLL，附 41 種 F2L、57 種 OLL、21 種 PLL 的公式庫、辨認練習和計時器。群論課程給大學生，分 13 關，從群的定義、交換子、共軛講到魔術方塊基本定理和上帝之數，有證明、可以操作的實驗和自動批改的習題。課程可以印成 A4 講義。可以拖曳轉動 3D 方塊，旁邊三面鏡子同時映出左、後、下三面，把手上方塊的顏色填進去，檢查有沒有填錯，再用層先法一步步帶著還原，每一步都有說明和動畫。方塊和解法可以存檔，之後再載入接著做。粉紅色背景配黑色方塊。也可稱為 Rubik's cube solver、魔方還原教學、LBL 初學者解法。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Rubik:wght@500;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -14,6 +14,7 @@
   <nav role="tablist" aria-label="功能">
     <button role="tab" id="tab-course" data-tab="course">新手課程</button>
     <button role="tab" id="tab-speed" data-tab="speed">加速課程</button>
+    <button role="tab" id="tab-theory" data-tab="theory">群論課程</button>
     <button role="tab" id="tab-free" data-tab="free">自由轉動</button>
     <button role="tab" id="tab-fill" data-tab="fill">填入我的方塊</button>
     <button role="tab" id="tab-learn" data-tab="learn">跟著還原</button>
@@ -147,7 +148,7 @@
   <button class="main" id="printgo"></button>
   <p id="printmsg" role="status"></p>
   <div><h3>做好的講義</h3><p>PDF 下載後可以直接列印，Word 可以自己修改。</p>
-  <ul id="pdfs"><li><span>新手講義和公式總表</span><a target="_blank" rel="noopener" href="https://github.com/renyuanL/cube-classroom/raw/main/handout/beginner.pdf" aria-label="新手講義和公式總表 PDF">PDF</a><a target="_blank" rel="noopener" href="https://github.com/renyuanL/cube-classroom/raw/main/handout/beginner.docx" aria-label="新手講義和公式總表 Word">Word</a></li><li><span>加速講義</span><a target="_blank" rel="noopener" href="https://github.com/renyuanL/cube-classroom/raw/main/handout/speed.pdf" aria-label="加速講義 PDF">PDF</a><a target="_blank" rel="noopener" href="https://github.com/renyuanL/cube-classroom/raw/main/handout/speed.docx" aria-label="加速講義 Word">Word</a></li><li><span>完整公式庫</span><a target="_blank" rel="noopener" href="https://github.com/renyuanL/cube-classroom/raw/main/handout/algs.pdf" aria-label="完整公式庫 PDF">PDF</a><a target="_blank" rel="noopener" href="https://github.com/renyuanL/cube-classroom/raw/main/handout/algs.docx" aria-label="完整公式庫 Word">Word</a></li></ul></div>
+  <ul id="pdfs"><li><span>新手講義和公式總表</span><a target="_blank" rel="noopener" href="https://github.com/renyuanL/cube-classroom/raw/main/handout/beginner.pdf" aria-label="新手講義和公式總表 PDF">PDF</a><a target="_blank" rel="noopener" href="https://github.com/renyuanL/cube-classroom/raw/main/handout/beginner.docx" aria-label="新手講義和公式總表 Word">Word</a></li><li><span>加速講義</span><a target="_blank" rel="noopener" href="https://github.com/renyuanL/cube-classroom/raw/main/handout/speed.pdf" aria-label="加速講義 PDF">PDF</a><a target="_blank" rel="noopener" href="https://github.com/renyuanL/cube-classroom/raw/main/handout/speed.docx" aria-label="加速講義 Word">Word</a></li><li><span>群論講義</span><a target="_blank" rel="noopener" href="https://github.com/renyuanL/cube-classroom/raw/main/handout/theory.pdf" aria-label="群論講義 PDF">PDF</a><a target="_blank" rel="noopener" href="https://github.com/renyuanL/cube-classroom/raw/main/handout/theory.docx" aria-label="群論講義 Word">Word</a></li><li><span>完整公式庫</span><a target="_blank" rel="noopener" href="https://github.com/renyuanL/cube-classroom/raw/main/handout/algs.pdf" aria-label="完整公式庫 PDF">PDF</a><a target="_blank" rel="noopener" href="https://github.com/renyuanL/cube-classroom/raw/main/handout/algs.docx" aria-label="完整公式庫 Word">Word</a></li></ul></div>
   <button id="printclose">關閉</button>
 </dialog>
 <dialog id="library" aria-labelledby="libtitle">
@@ -159,7 +160,7 @@
   <p id="where" class="goal"></p>
   <div class="row"><button id="pickfile">從檔案載入</button><input type="file" id="file" accept=".json,application/json" hidden><button id="libclose">關閉</button></div>
 </dialog>
-<footer><p>作者：呂可名、呂仁園</p><p>方塊模型、合法性檢查與解法分段源自 cube-solver（呂可名）。</p><p>公式整理自：F2L 為德魯魔方 DeroCube（取自 reco.nz 的選手解法），OLL 與 PLL 為 Feliks Zemdegs 與 Andy Klise。說明與圖為本站自製。</p></footer>
+<footer><p>作者：呂可名、呂仁園</p><p>方塊模型、合法性檢查與解法分段源自 cube-solver（呂可名）。</p><p>公式整理自：F2L 為德魯魔方 DeroCube（取自 reco.nz 的選手解法），OLL 與 PLL 為 Feliks Zemdegs 與 Andy Klise。說明與圖為本站自製。</p><p>群論課程參考 W. D. Joyner、MIT SP.268、Michael Hutchings、Michael Travis、Norman Lee 的講義與論文，文字與圖為本站自製。</p></footer>
 <script src="cube.js"></script>
 <script src="solver.js"></script>
 <script src="course.js"></script>
@@ -169,7 +170,10 @@
 <script src="optimal.js"></script>
 <script src="repeat.js"></script>
 <script src="record.js"></script>
+<script src="group.js"></script>
+<script src="theory.js"></script>
 <script src="handout.js"></script>
+<script src="theory-view.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 // 需要 playwright 和 docx 兩個 npm 套件。用法：node tools/make-handouts.js [輸出資料夾]
 const fs = require('fs'), path = require('path'), { chromium } = require('playwright'), D = require('docx');
 const ROOT = path.join(__dirname, '..'), OUT = process.argv[2] || path.join(ROOT, 'handout');
-const JOBS = { beginner: { name: '新手講義和公式總表', parts: ['new', 'review'] }, speed: { name: '加速講義', parts: ['speed'] }, algs: { name: '完整公式庫', parts: ['f2l', 'oll', 'pll'] } };
+const JOBS = { beginner: { name: '新手講義和公式總表', parts: ['new', 'review'] }, speed: { name: '加速講義', parts: ['speed'] }, theory: { name: '群論講義', parts: ['theory'] }, algs: { name: '完整公式庫', parts: ['f2l', 'oll', 'pll'] } };
 
 /* ── 把講義網頁讀成一段一段的內容 ── 圖留下編號，之後再截圖 */
 function readPage() {
@@ -13,7 +13,7 @@ function readPage() {
     if (c.nodeType !== 1) return [];
     if (c.matches('.tick')) return [{ ...base, t: '☐ ', tick: true }];
     if (c.matches('br')) return [{ br: true }];
-    return runs(c, { ...base, ...(c.matches('b,dt,th') ? { b: true } : {}), ...(c.matches('code') ? { b: true, code: true } : {}) });
+    return runs(c, { ...base, ...(c.matches('b,dt,th') ? { b: true } : {}), ...(c.matches('code') ? { b: true, code: true } : {}), ...(c.matches('sup') ? { sup: true } : c.matches('sub') ? { sub: true } : {}) });
   });
   const trim = rs => { rs = rs.filter(r => r.br || r.t); if (rs[0]?.t) rs[0].t = rs[0].t.trimStart(); const z = rs.at(-1); if (z?.t && !z.tick) z.t = z.t.trimEnd(); return rs.filter(r => r.br || r.t); };
   const para = (el, kind) => ({ p: trim(runs(el)), kind });
@@ -27,6 +27,9 @@ function readPage() {
     if (el.matches('h2.part')) blocks.push({ ...para(el), h: 1 });
     else if (el.matches('h2')) blocks.push(title(el, 2));
     else if (el.matches('h3')) blocks.push({ ...para(el), h: 3 });
+    else if (el.matches('h4')) { const b = para(el); if (b.p[0]) b.p[0].t += '　'; blocks.push({ ...b, h: 4 }); }
+    else if (el.matches('.points,.refs,.papers')) [...el.children].forEach((li, i) => { const b = para(li); b.p.unshift({ t: el.matches('ol') ? `${i + 1}. ` : '• ' }); if (el.matches('.papers')) b.p = b.p.flatMap((r, k) => k > 1 ? [{ t: '　' }, r] : [r]); blocks.push(b); });
+    else if (el.matches('.proof-text>b')) blocks.push({ ...para(el), p: [{ t: el.textContent, b: true }] });
     else if (el.matches('p.alg')) blocks.push(...alg(el));
     else if (el.matches('p')) blocks.push(para(el, el.matches('.goal') ? 'goal' : el.matches('.note') ? 'note' : undefined));
     else if (el.matches('ul.cards')) { const cols = el.matches('.three') ? 3 : 2, last = blocks.at(-1), cells = [...el.children].map(li => ({ img: img(pic(li)), text: lines(li.lastElementChild) })); if (last?.cards && last.cols === cols) last.cards.push(cells); else blocks.push({ cards: [cells], cols }); }
@@ -45,7 +48,7 @@ function readPage() {
 /* ── 寫成 Word ── */
 const FONT = { ascii: 'Arial', hAnsi: 'Arial', cs: 'Arial', eastAsia: 'Microsoft JhengHei' }, INK = '22101A', RED = 'B32A62', PINK = 'FBD9E6', LINE = 'CDB9C2', WIDTH = 10432; // A4 扣掉左右各 13 公釐
 const none = { style: D.BorderStyle.NONE, size: 0, color: 'auto' }, thin = { style: D.BorderStyle.SINGLE, size: 4, color: LINE };
-const text = (r, size) => r.br ? new D.TextRun({ break: 1 }) : new D.TextRun({ text: r.t, bold: r.b, size, font: r.tick ? { ascii: 'Segoe UI Symbol', hAnsi: 'Segoe UI Symbol', eastAsia: 'Segoe UI Symbol' } : undefined });
+const text = (r, size) => r.br ? new D.TextRun({ break: 1 }) : new D.TextRun({ text: r.t, bold: r.b, superScript: r.sup, subScript: r.sub, size, font: r.tick ? { ascii: 'Segoe UI Symbol', hAnsi: 'Segoe UI Symbol', eastAsia: 'Segoe UI Symbol' } : undefined });
 const SIZE = { small: 17, note: 18, alg: 24, algsay: 22 };
 function paragraph(b, cell, next, newPage) {
   const k = b.kind, box = k === 'alg' || k === 'algsay', size = SIZE[k] || (cell ? (k === 'code' ? 20 : 19) : undefined);
@@ -76,14 +79,14 @@ function word(job, { pieces, hold, foot }, shots) {
   }));
   children.push(new D.Paragraph({ spacing: { before: 240 }, border: { top: { ...thin, space: 6 } }, children: [new D.TextRun({ text: foot, size: 17 })] }));
   const head = (size, color, before, after) => ({ run: { font: FONT, size, bold: true, color }, paragraph: { spacing: { before, after }, keepNext: true } });
-  return new D.Document({ creator: '呂可名、呂仁園', title: `魔術方塊講義：${job.name}`, styles: { default: { document: { run: { font: FONT, size: 21, color: INK, language: { value: 'en-US', eastAsia: 'zh-TW' } }, paragraph: { spacing: { line: 300, lineRule: D.LineRuleType.AUTO, after: 100 } } }, title: head(46, INK, 0, 80), heading1: head(36, INK, 0, 120), heading2: head(29, RED, 260, 60), heading3: head(24, INK, 180, 80) } },
+  return new D.Document({ creator: '呂可名、呂仁園', title: `魔術方塊講義：${job.name}`, styles: { default: { document: { run: { font: FONT, size: 21, color: INK, language: { value: 'en-US', eastAsia: 'zh-TW' } }, paragraph: { spacing: { line: 300, lineRule: D.LineRuleType.AUTO, after: 100 } } }, title: head(46, INK, 0, 80), heading1: head(36, INK, 0, 120), heading2: head(29, RED, 260, 60), heading3: head(24, INK, 180, 80), heading4: { ...head(22, RED, 120, 40), run: { ...head(22, RED, 120, 40).run, italics: false } } } },
     sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 794, bottom: 850, left: 737, right: 737, footer: 400 } } }, footers: { default: new D.Footer({ children: [new D.Paragraph({ alignment: D.AlignmentType.CENTER, children: [new D.TextRun({ children: [D.PageNumber.CURRENT], size: 18 })] })] }) }, children }] });
 }
 
 (async () => {
   const browser = await chromium.launch(), ctx = await browser.newContext({ viewport: { width: 900, height: 1000 }, deviceScaleFactor: 3 }), app = await ctx.newPage();
   await app.goto('file://' + path.join(ROOT, 'index.html')); fs.mkdirSync(OUT, { recursive: true });
-  // 圖由網頁的程式畫：按一次「開啟講義」，把畫圖的工具留下來，再依序產生三份講義
+  // 圖由網頁的程式畫：按一次「開啟講義」，把畫圖的工具留下來，再依序產生每份講義
   const htmls = await app.evaluate(jobs => { window.open = () => null; const build = Handout.build; let view; Handout.build = (o, v) => { view = v; return build(o, v); };
     document.querySelector('[data-print]').click(); document.getElementById('printgo').click(); return jobs.map(parts => build({ parts, chant: true }, view)); }, Object.values(JOBS).map(j => j.parts));
   await Promise.all(Object.entries(JOBS).map(async ([id, job], n) => {
