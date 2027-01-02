@@ -1081,14 +1081,16 @@ function gridHTML(lv) {
 let triple = '113';
 const caseName = id => Speed.LEVELS.find(l => l.triple).cases.find(c => c.id === id).name;
 function tripleHTML(lv) {
-  const cell = (c, cap = '') => { const i = lv.cases.indexOf(c); return `<td><button data-demo="${i}" aria-pressed="${course.pick === i && course.mode === 'demo'}" aria-label="${c.name}">${cap && `<span>${cap}</span>`}${thumb(i)}<b class="v">${c.v}</b><small>${c.id}</small></button></td>`; };
+  const cell = (c, cap = '') => { const i = lv.cases.indexOf(c); return `<td><button data-demo="${i}" aria-pressed="${course.pick === i && course.mode === 'demo'}" aria-label="${c.name}">${cap && `<span>${cap}</span>`}${thumb(i)}<b class="v"><i>${c.pre || '&nbsp;'}</i>${c.v}</b><small>${c.id}</small></button></td>`; };
   const of = fam => lv.cases.filter(c => c.fam === fam), chips = list => list.map(t => `<button data-triple="${t.code}">${t.code}</button>`).join('');
-  const places = ['6', '8', '10', '槽裡'], row = (fam, head) => `<tr><th>${head}</th>${places.map(p => { const c = of(fam).find(c => c.where === p); return c ? cell(c) : '<td class="none">不在這<br>13 種裡</td>'; }).join('')}</tr>`;
-  return `<h3>1 在上層：把 1 擺到 5，看 2 在哪裡</h3><p class="goal">每走一格，2 的順序是 4 → 10 → 8 → 6，再回到 4。在槽裡時，做 R 會先升到 4。按任何一格看示範。</p>
-    <table class="nine read"><thead><tr><th>1 朝上</th>${places.map(p => `<th>2 在 ${p}</th>`).join('')}</tr></thead><tbody>${row('front', '前面的<br>顏色<small>走到 6</small>')}${row('right', '右面的<br>顏色<small>走到 8</small>')}${row('white', '白色<small>先把 2 帶到 4</small>')}</tbody></table>
-    <p>白色那一列，2 到了 4 以後，換 1 走：順序是 3 → 9 → 7 → 5，再回到 3。做了 R 以後看白色，朝上就走到 5，接 U V<sup>−1</sup>；朝旁邊就走到 9，接 U<sup>−1</sup> V。</p>
-    <h3>1 在槽裡：把 2 擺到 4</h3><p class="goal">1 做 R 會先升到 3，走法和白色那一列相同。</p>
-    <table class="nine two"><tbody><tr>${of('slot').map(c => cell(c, `白色${c.side}，走到 ${c.goal}`)).join('')}</tr></tbody></table>
+  const places = ['4', '6', '8', '槽裡'], none = t => `<td class="none">${t}</td>`, row = (fam, head) => `<tr><th>${head}</th>${places.map(p => { const c = of(fam).find(c => c.where === p); return c ? cell(c) : none('不在這<br>13 種裡'); }).join('')}</tr>`;
+  const inside = c => `<tr><th>在槽裡<br>白${c.side}<small>2 去躲</small></th>${cell(c)}${none('先把 2<br>轉到 4').repeat(2)}${none('不會<br>發生')}</tr>`;
+  return `<h3>1 擺到 3 或在槽裡，看 2 在哪裡</h3><p class="goal">上面一行是送去躲的 U，空白表示不用送；下面一行是公式。按任何一格看示範。</p>
+    <table class="nine read"><thead><tr><th>1</th>${places.map(p => `<th>2 在 ${p}</th>`).join('')}</tr></thead><tbody>${row('front', '在 3<br>前面的<br>顏色<small>1 去躲</small>')}${row('right', '在 3<br>右面的<br>顏色<small>1 去躲</small>')}${row('white', '在 3<br>白色朝上<small>2 去躲</small>')}${of('slot').map(inside).join('')}</tbody></table>
+    <h3>走到哪裡，接著做什麼</h3><div class="scroll"><table class="insert goals"><thead><tr><th>誰去躲</th><th>怎麼看</th><th>另一塊走到</th><th>接著做</th></tr></thead><tbody>
+    <tr><th>1 躲在 5</th><td>1 朝上是前面的顏色</td><td>2 走到 6</td><td>U<sup>2</sup> V<sup>−1</sup></td></tr><tr><th>1 躲在 5</th><td>1 朝上是右面的顏色</td><td>2 走到 8</td><td>U V</td></tr>
+    <tr><th>2 躲在 4</th><td>做 R 後白色朝上</td><td>1 走到 5</td><td>U V<sup>−1</sup></td></tr><tr><th>2 躲在 4</th><td>做 R 後白色朝旁邊</td><td>1 走到 9</td><td>U<sup>−1</sup> V</td></tr></tbody></table></div>
+    <p>每走一格，2 的順序是 4 → 10 → 8 → 6，再回到 4；1 的順序是 3 → 9 → 7 → 5，再回到 3。在槽裡的塊，做 R 會先升上來：2 升到 4，1 升到 3。</p>
     <h3>自己選三個數字</h3><p class="goal">113 就是 V<sup>1</sup> U<sup>1</sup> V<sup>3</sup>，3 也可以寫成 −1。一共有 27 種組合。</p><div id="triple">${pickHTML()}</div>
     <details class="chant" id="all27"><summary>27 種組合完整對照</summary><div><p>按號碼，就會放到上面的「自己選三個數字」。同一格的號碼，開始前 U 要擺的位置可能不同。</p>
       <div class="scroll"><table class="insert"><thead><tr><th>情形</th><th>造成它的</th><th>解開它的</th></tr></thead><tbody>${['', ...lv.cases.map(c => c.id)].map(id => `<tr><th>${id || '前兩層不變'}</th>${['makes', 'solves'].map(k => `<td>${chips(Speed.TRIPLES.filter(t => t[k] === id))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div></details>`;
