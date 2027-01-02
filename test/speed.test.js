@@ -53,11 +53,12 @@ for (const front of 'BR') for (const lv of S.LEVELS) for (const c of lv.cases ||
     assert(ok(at(C.SOLVED, t.alg), c(t.makes).alg), t.code); assert(ok(at(C.SOLVED, `(${c(t.solves).alg})^(-1)`), t.alg), t.code);
   }
   for (const c of lv.cases) {
-    assert(c.code.length === 3 ? by(c.code).alg === c.alg && by(c.code).solves === c.id : c.alg.endsWith(`R ${U[c.code]} R'`), c.alg); assert.equal(c.parts.map(p => p.alg).join(' '), c.alg);
-    // 擺好的那塊固定在 5 或 4；目的地只看顏色，B 組看做了 R 以後白色朝哪裡；另一塊剛好走 n 格
-    const a = ['front', 'right'].includes(c.fam), s = at(C.orient(C.SOLVED, 'U', 'B'), `(${c.alg})^(-1)`); assert.equal(c.spots[a ? 0 : 1], a ? 5 : 4); if (!a) assert.equal(c.up, c.fam === 'five');
+    assert(c.code.length === 3 ? c.alg.replace(/^U[2']? /, '') === by(c.code).alg && by(c.code).solves === c.id : c.alg.endsWith(`R ${U[c.code]} R'`), c.alg); assert.equal(c.parts.map(p => p.alg).join(' '), c.alg);
+    // 1 在上層時固定在 5，1 在槽裡時 2 固定在 4；白色先把 2 帶到 4；目的地只看顏色，B 組看做了 R 以後白色朝哪裡；另一塊剛好走 n 格
+    const a = ['front', 'right'].includes(c.fam), s = at(C.orient(C.SOLVED, 'U', 'B'), `(${c.alg})^(-1)`); assert.equal(c.spots[c.fam === 'slot' ? 1 : 0], c.fam === 'slot' ? 4 : 5); if (!a) assert.equal(c.up, c.goal === 5);
+    if (c.fam === 'white') { assert.equal(C.pieceAt(at(s, c.parts[0].alg), 'UR'), C.sort(s[22] + s[13])); for (const t of T) assert(!f2l(at(s, t.alg)), '白色朝上、1 在 5 時不能直接做'); }
     if (a) assert.equal(C.cells('UBR').map(i => s[i])[C.cells('UBR').findIndex(i => i < 9)], c.fam === 'front' ? s[22] : s[13]);
-    const ring = a ? [4, 10, 8, 6] : [3, 9, 7, 5], goal = { front: 6, right: 8, five: 5, nine: 9 }[c.fam]; assert.equal(ring[(ring.indexOf(c.rise) + c.n) % 4], goal, c.id);
+    const ring = a ? [4, 10, 8, 6] : [3, 9, 7, 5], goal = { front: 6, right: 8 }[c.fam] || c.goal; assert.equal(c.goal, goal); assert.equal(ring[(ring.indexOf(c.rise) + c.n) % 4], goal, c.id);
   } }
 for (const lv of S.LEVELS) for (const r of lv.rounds) for (const c of r.from || []) for (let i = 0; i < 3; i++) { const ex = S.make(lv, c, 'B', true); assert.equal(ex.steps[0].id, c.id); assert.equal(S.hint(lv, ex.state)[0].id, c.id); }
 // 從任何打亂的方塊一路看提示都能做完

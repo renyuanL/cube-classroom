@@ -63,21 +63,22 @@ const Speed = (() => {
   const REST = [...['g1', 'g4', 'g6', 'g7'].flatMap(id => [pairCase(id, STEP2[id]), other(id)]), ...Object.keys(STEP2).slice(4).map(id => pairCase(id, STEP2[id]))];
   const PAIRS = [...RIGHT, ...LEFT, ...REST], col = tone => RIGHT.slice(0, 9).filter(c => c.tone === tone);
   /* 數格子讀 F2L：令 V = R U R'（呂仁園提出），V^n = R U^n R'。九宮格和一塊在槽裡的 13 種，都是 V^n U^b V^±1。
-     先把一塊擺在固定的位置（1 在 5，或 2 在 4）。做 R 時它躲到後面，U^n 只移動另一塊，所以 n 就是另一塊要走幾格。
+     做 R 時，在 5 的 1（或在 4 的 2）躲到後面，U^n 只移動另一塊，所以 n 就是另一塊要走幾格。
+     1 在上層時一律先擺到 5（呂仁園提出）。白色朝上的 1 要翻到側面，不能躲，所以開頭多轉一次 U 把 2 帶到 4，換 2 躲。1 在槽裡時把 2 擺到 4。
      每一列：[家族, 哪一塊在走, 目的地, 中間的 U, 結尾的 V, n 等於 0、1、2、3 各是哪一種]。簡寫 abc：1 = U、2 = U2、3 = U' */
   const sup = n => ['', '', '<sup>2</sup>', '<sup>−1</sup>'][n], TURNS = ['', 'U', 'U2', "U'"];
-  const READ = [['front', 2, 6, 2, 3, ['a1', 'a2', 'a7', 'c1']], ['right', 2, 8, 1, 1, ['a9', 'a4', 'e5', 'a6']], ['five', 1, 5, 1, 3, [, 'a3', 'a8', 'c2']], ['nine', 1, 9, 3, 1, [, 'e4', 'e1']]].flatMap(([fam, who, goal, b, c, ids]) => ids.map((id, n) => {
+  const FAMS = ['front', 'right', 'white', 'slot'], READ = [['front', 2, 6, 2, 3, ['a1', 'a2', 'a7', 'c1']], ['right', 2, 8, 1, 1, ['a9', 'a4', 'e5', 'a6']], ['', 1, 5, 1, 3, [, 'a3', 'a8', 'c2']], ['', 1, 9, 3, 1, [, 'e4', 'e1']]].flatMap(([group, who, goal, b, c, ids]) => ids.map((id, n) => {
     const still = 3 - who, last = `R ${TURNS[c]} R'`, alg = [n && `R ${TURNS[n]} R'`, TURNS[b], last].filter(Boolean).join(' '), s = C.apply(C.orient(C.SOLVED, 'U', 'B'), C.expand(`(${alg})^(-1)`)), want = [C.sort(s[31] + s[22] + s[13]), C.sort(s[22] + s[13])];
     const at = (t, k) => SPOT.findIndex(q => C.pieceAt(t, q) === want[k - 1]) + 1, white = t => C.STICKERS[C.cells(SPOT[at(t, 1) - 1]).find(i => t[i] === s[31])].face;
-    const from = at(s, who), home = at(s, still), slot = from < 3, up = C.apply(s, 'R'), path = Array.from({ length: n + 1 }, (_, k) => at(C.apply(up, Array(k).fill('U')), who)), rise = path[0];
+    const from = at(s, who), home = at(s, still), slot = from < 3, fam = group || (slot ? 'slot' : 'white'), pre = fam === 'white' ? [5, 3, 9, 7].indexOf(from) : 0, first = C.apply(s, TURNS[(4 - pre) % 4]), two = at(first, 2), up = C.apply(s, 'R'), path = Array.from({ length: n + 1 }, (_, k) => at(C.apply(up, Array(k).fill('U')), who)), rise = path[0];
     const where = slot ? '槽裡' : `${from}`, walk = n ? `${slot ? `做 R 會升到 ${rise}，再` : ''}走 ${n} 格到 ${goal}` : `剛好就是目的地，不用走`, side = { U: '朝上', F: '朝前', R: '朝右' }[white(s)];
-    const parts = [...n ? [{ label: `${still} 躲到後面${rise === from ? '' : `，${who} 從${slot ? '槽裡升' : ` ${where} `}到 ${rise}`}`, alg: 'R' }, { label: `${who} 走 ${n} 格：${path.join(' → ')}`, alg: TURNS[n], to: [goal], hide: still }, { label: `${still} 回到 ${home}`, alg: "R'", hide: still }] : [],
+    const parts = [...pre ? [{ label: '把 2 帶到 4，換 2 躲起來', alg: TURNS[pre], to: [4] }] : [], ...n ? [{ label: `${still} 躲到後面${rise === from ? '' : `，${who} 從${slot ? '槽裡升' : ` ${where} `}到 ${rise}`}`, alg: 'R' }, { label: `${who} 走 ${n} 格：${path.join(' → ')}`, alg: TURNS[n], to: [goal], hide: still }, { label: `${still} 回到 ${home}`, alg: "R'", hide: still }] : [],
       { label: `對位：把 1、2 轉到 ${ENDS[c === 3 ? 'a1' : 'a9'][1].join('、')}`, alg: TURNS[b], to: ENDS[c === 3 ? 'a1' : 'a9'][1] }, { label: '結尾：放進去', alg: last }];
     const color = { front: '前面的顏色', right: '右面的顏色' }[fam], old = RIGHT.find(c => c.id === id);
-    return { id, fam, n, where, side, rise, up: who === 1 && white(up) === 'U', alg, parts, diff: old.diff, code: n ? `${n}${b}${c}` : `${c}`, v: [n ? `V${sup(n)}` : '', `U${sup(b)}`, `V${sup(c)}`].filter(Boolean).join(' '), spots: [at(s, 1), at(s, 2)], hold: `把 ${still} 轉到 ${home}`,
-      name: color ? `${color}，2 在${slot ? '' : ' '}${where}（${id}）` : slot ? `1 在槽裡，白色${side}（${id}）` : `白色朝上，1 在 ${from}（${id}）`,
-      see: color ? `1 在 5，朝上是${color}。2 在${slot ? '' : ' '}${where}，${walk}。` : `2 在 4。1 在${slot ? '' : ' '}${where}，白色${side}，${walk}。` };
-  }).filter(Boolean));
+    return { id, fam, n, goal, where: fam === 'white' ? `${two}` : where, side, rise, up: who === 1 && white(up) === 'U', alg: [TURNS[pre], alg].filter(Boolean).join(' '), parts, diff: old.diff, code: n ? `${n}${b}${c}` : `${c}`, v: [pre ? `U${sup(pre)}` : '', n ? `V${sup(n)}` : '', `U${sup(b)}`, `V${sup(c)}`].filter(Boolean).join(' '), spots: [at(first, 1), two], hold: pre ? '把 1 轉到 5' : `把 ${still} 轉到 ${home}`,
+      name: color ? `${color}，2 在${slot ? '' : ' '}${where}（${id}）` : slot ? `1 在槽裡，白色${side}（${id}）` : `白色，2 在 ${two}（${id}）`,
+      see: color ? `1 在 5，朝上是${color}。2 在${slot ? '' : ' '}${where}，${walk}。` : slot ? `2 在 4。1 在槽裡，白色${side}，${walk}。` : `1 在 5，朝上是白色。2 在 ${two}，先把它帶到 4，換 2 躲起來，這時 1 跟著到 ${from}。接著 1 ${walk}。` };
+  }).filter(Boolean)).sort((a, b) => FAMS.indexOf(a.fam) - FAMS.indexOf(b.fam) || (a.fam === 'white' ? a.where - b.where : 0));
   const F2 = (id, name, see) => pick('F2L ' + id, name, see);
   const LEVELS = [
     { name: '新的代號', kind: 'moves', goal: '看懂小寫字母和 M。',
@@ -100,8 +101,8 @@ const Speed = (() => {
     { name: 'F2L 一塊在槽裡', goal: '同一組做兩次，中間轉 U 對位。', set: 'f2l', pair: true,
       text: ['有時候 1 或 2 已經在右前方的空位裡，只是還沒放對。這 4 種的第一組和結尾完全相同，所以只要決定做哪一組。', '邊塊在槽裡時，看 1 朝上的顏色：和前面同色做 R U\' R\'，和右面同色做 R U R\'。角塊在槽裡時，看白色朝哪裡：朝前做 R U\' R\'，朝右做 R U R\'。'], cases: RIGHT.slice(9) },
     { name: 'F2L 數格子', goal: '前兩關的 13 種情形，數 1 或 2 要走幾格，就能讀出公式。', set: 'f2l', pair: true, triple: true,
-      text: ["把 R U R' 叫做 V，做 n 次就是 V<sup>n</sup>。中間的 R' 和 R 會抵消，所以只要轉一次 R，再轉 n 次 U，最後轉回 R'。做 3 次等於反過來做 1 次，也就是 V<sup>−1</sup>。", '<b>第一步，看 1。</b>1 在上層而且朝上不是白色，就轉 U 把 1 擺到 5，再看 2 在哪裡。1 朝上是白色，或 1 在槽裡，就把 2 擺到 4，再看 1 在哪裡。', '<b>第二步，數格子。</b>做 R 時，擺好的那一塊會躲到後面，在槽裡的另一塊會升上來。接著轉 U 只會移動另一塊，所以 n 就是它要走幾格。', '這一關的 2 在上層時，朝上都是前面的顏色。朝上是右面的顏色時，用下一關的鏡像。'],
-      cases: READ, rounds: [{ name: '朝上是前面的顏色', from: READ.slice(0, 4) }, { name: '朝上是右面的顏色', from: READ.slice(4, 8) }, { name: '白色朝上，或 1 在槽裡', from: READ.slice(8) }, { name: '13 種混合，自己數格子', from: READ, bare: true }] },
+      text: ["把 R U R' 叫做 V，做 n 次就是 V<sup>n</sup>。中間的 R' 和 R 會抵消，所以只要轉一次 R，再轉 n 次 U，最後轉回 R'。做 3 次等於反過來做 1 次，也就是 V<sup>−1</sup>。", '<b>第一步，看 1。</b>1 在上層，就轉 U 把 1 擺到 5，再看 2 在哪裡。1 在槽裡，就把 2 擺到 4。', '<b>第二步，數格子。</b>做 R 時，擺好的那一塊會躲到後面，在槽裡的另一塊會升上來。接著轉 U 只會移動另一塊，所以 n 就是它要走幾格。', '<b>1 朝上是白色時，多做一步。</b>躲起來的塊，回來時朝上的顏色不會變，但白色要先翻到側面才放得進去。所以開頭先轉 U 把 2 帶到 4，換 2 躲起來、1 去走。熟了以後，擺好 1 的 U 和開頭的 U 可以合成一次轉完。', '這一關的 2 在上層時，朝上都是前面的顏色。朝上是右面的顏色時，用下一關的鏡像。'],
+      cases: READ, rounds: [{ name: '朝上是前面的顏色', from: READ.slice(0, 4) }, { name: '朝上是右面的顏色', from: READ.slice(4, 8) }, { name: '朝上是白色', from: READ.slice(8, 11) }, { name: '1 在槽裡', from: READ.slice(11) }, { name: '13 種混合，自己數格子', from: READ, bare: true }] },
     { name: 'F2L 左右鏡像', goal: '2 朝上的顏色和右面相同時，改用 F\'。', set: 'f2l', pair: true, grid: 'left',
       text: ['這 11 種不用重新背。先看 2 朝上的顏色：和前面中心相同就用 R，和右面中心相同就用 F\'。', '用 F\' 時，把學過的公式左右對調：R 換成 F\'，R\' 換成 F，U 和 U\' 互換，U2 不變。相差的格數改成順時針數。'],
       cases: LEFT, rounds: [{ name: '九宮格的鏡像', from: LEFT.slice(0, 9) }, { name: '角塊在槽裡的鏡像', from: LEFT.slice(9) }, { name: '先決定用 R 還是 F\'', from: [...RIGHT, ...LEFT], bare: true }] },
