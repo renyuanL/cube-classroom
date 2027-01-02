@@ -42,7 +42,7 @@ for (const front of 'BR') for (const lv of S.LEVELS) for (const c of lv.cases ||
   for (const c of S.PAIRS) assert.match(c.parts.at(-1).alg, /^(R U'? R'|F' U'? F)$/);
   for (const lv of S.LEVELS.filter(l => l.grid)) for (const tone of ['同色', '異色', '白色']) for (const d of [1, 3, 5]) assert.equal(lv.cases.filter(c => c.tone === tone && c.diff === d && c.left === (lv.grid === 'left')).length, 1); }
 // 三個數字：27 種組合涵蓋九宮格和一塊在槽裡的 13 種；號碼、還原、等價規則都要成立
-{ const T = S.TRIPLES, lv = S.LEVELS.find(l => l.triple), at = (s, a) => C.apply(s, C.expand(a)), by = c => T.find(t => t.code === c), pair = s => views.F2L(s);
+{ const T = S.TRIPLES, full = S.LEVELS.find(l => l.triple), lv = { cases: full.cases.filter(c => !c.star) }, at = (s, a) => C.apply(s, C.expand(a)), by = c => T.find(t => t.code === c), pair = s => views.F2L(s);
   assert.equal(new Set(T.map(t => t.code)).size, 27); assert.deepEqual(lv.cases.map(c => c.id).sort(), [...new Set(T.map(t => t.solves).filter(Boolean))].sort());
   assert.deepEqual(T.filter(t => !t.makes).map(t => t.code), ['112', '233']); assert.equal(lv.cases.filter(c => c.code.length === 3).length, 11); assert.equal(lv.cases.length, 13);
   for (const t of T) {
@@ -60,7 +60,17 @@ for (const front of 'BR') for (const lv of S.LEVELS) for (const c of lv.cases ||
     const hid = c.pre ? at(s, c.parts[0].alg) : s; if (c.n) assert.equal(spot(hid, a ? 'UBR' : 'UR'), a ? corner : edge, c.id); if (!a) assert.equal(c.up, c.goal === 5);
     if (a) assert.equal(s[C.cells('URF').find(i => i < 9)], c.fam === 'front' ? s[22] : s[13]);
     const ring = a ? [4, 10, 8, 6] : [3, 9, 7, 5], goal = { front: 6, right: 8 }[c.fam] || c.goal; assert.equal(c.goal, goal); assert.equal(ring[(ring.indexOf(c.rise) + c.n) % 4], goal, c.id);
-  } }
+  }
+  // ★：表的每一格剛好一種，合起來是邊塊方向正確的 20 種。擺法和欄位一致，27 種組合解不開，做完前兩步就是 to 送去躲之後的樣子
+  const stars = full.cases.filter(c => c.star), key = s => pair(s); assert.equal(stars.length, 7); assert.equal(new Set(full.cases.map(c => c.id)).size, 20);
+  assert.equal(new Set(full.cases.map(c => `${c.fam === 'slot' ? c.side : c.fam} ${c.spots[1]}`)).size, 20);
+  for (const c of stars) {
+    const s0 = C.orient(C.SOLVED, 'U', 'B'), s = at(s0, `(${c.alg})^(-1)`), next = lv.cases.find(k => k.id === c.to), ready = at(s0, `(${next.parts.slice(next.pre ? 1 : 0).map(p => p.alg).join(' ')})^(-1)`);
+    assert(f2l(at(s, c.alg))); assert.equal(c.spots[0], c.fam === 'slot' ? 1 : 3); assert.match(c.alg, /^[RU2' ]+$/);
+    assert.equal(key(at(s, c.parts.slice(0, 2).map(p => p.alg).join(' '))), key(ready), c.id);
+    for (const t of T) assert(!U.some(u => f2l(at(C.apply(s, u), t.alg))), `${c.id} 不用 3 次 V`);
+  }
+  assert(f2l(at(at(C.orient(C.SOLVED, 'U', 'B'), `(${stars.find(c => c.id === 'g5').alg})^(-1)`), "(R U R' U')^3"))); }
 for (const lv of S.LEVELS) for (const r of lv.rounds) for (const c of r.from || []) for (let i = 0; i < 3; i++) { const ex = S.make(lv, c, 'B', true); assert.equal(ex.steps[0].id, c.id); assert.equal(S.hint(lv, ex.state)[0].id, c.id); }
 // 從任何打亂的方塊一路看提示都能做完
 for (const lv of S.LEVELS.filter(l => l.set)) for (let i = 0; i < 12; i++) {
