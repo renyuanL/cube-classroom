@@ -94,14 +94,15 @@ const Handout = (() => {
   // 三軸對稱：等式和理由
   const axis = ({ same, far }) => { const table = list => `<table><tbody>${list.map(([a, b, why]) => `<tr><th>${code(`${a} = ${b}`)}</th><td>${why}</td></tr>`).join('')}</tbody></table>`;
     return `<h3>延伸：三軸對稱</h3><p>「去、勾、壓」分別繞著 x、y、z 三個軸轉，也就是 R、U、F。先轉整顆方塊，轉一層，再把整顆轉回來，就會變成另一個字：</p>${table(same)}<p>這三條其實是同一條。把「去→勾→壓→去」和「x→y→z→x」一起往前推一格，上一條就變成下一條，所以只要記一條。</p><p>反方向推的時候，會轉到對面那一層，字也要加上「'」：</p>${table(far)}`; };
-  const triples = lv => `<h3>27 種組合完整對照</h3><table><thead><tr><th>情形</th><th>造成它的</th><th>解開它的</th></tr></thead><tbody>${['', ...lv.cases.map(c => c.id)].map(id => `<tr><th>${id || '前兩層不變'}</th>${['makes', 'solves'].map(k => `<td>${Speed.TRIPLES.filter(t => t[k] === id).map(t => t.code).join('、')}</td>`).join('')}</tr>`).join('')}</tbody></table>
+  const reads = (lv, item) => [['front', '1 擺到 5，朝上是前面的顏色', '2 走到 6，再做 U<sup>2</sup> V<sup>−1</sup>。'], ['right', '1 擺到 5，朝上是右面的顏色', '2 走到 8，再做 U V。'], ['five', '2 擺到 4，做了 R 以後白色朝上', '1 走到 5，再做 U V<sup>−1</sup>。'], ['nine', '2 擺到 4，做了 R 以後白色朝旁邊', '1 走到 9，再做 U<sup>−1</sup> V。']].map(([fam, a, b]) => `<h3>${a}</h3><p class="note">${b}</p>${rows(lv.cases.filter(c => c.fam === fam).map(item), 2)}`).join('');
+  const triples = lv => `<h3>27 種組合完整對照</h3><p class="note">把 V<sup>a</sup> U<sup>b</sup> V<sup>c</sup> 簡寫成 abc，3 就是 −1。例如 113 是 R U R' U R U' R'。</p><table><thead><tr><th>情形</th><th>造成它的</th><th>解開它的</th></tr></thead><tbody>${['', ...lv.cases.map(c => c.id)].map(id => `<tr><th>${id || '前兩層不變'}</th>${['makes', 'solves'].map(k => `<td>${Speed.TRIPLES.filter(t => t[k] === id).map(t => t.code).join('、')}</td>`).join('')}</tr>`).join('')}</tbody></table>
     <p class="note">還原的號碼：倒過來讀，再把 1 和 3 互換，例如 113 和 133。同一格的號碼，開始前 U 要擺的位置可能不同。</p>`;
   function speed(v, o) {
     return `<h2 class="part">加速講義</h2>` + Speed.LEVELS.filter(l => l.kind !== 'lib' && l.kind !== 'timer').map((lv, n) => {
-      const item = c => card(v.thumb(lv, c), c.name || c.id, spell(c.see), code(c.alg) + said(c.alg, lv.set === 'f2l')), nine = lv.grid || lv.triple ? [1, 3, 5].flatMap(d => ['同色', '異色', '白色'].map(t => lv.cases.find(c => c.diff === d && c.tone === t))) : [], rest = lv.cases?.filter(c => !nine.includes(c)) || [];
+      const item = c => card(v.thumb(lv, c), c.name || c.id, spell(c.see), code(c.alg) + said(c.alg, lv.set === 'f2l')), nine = lv.grid ? [1, 3, 5].flatMap(d => ['同色', '異色', '白色'].map(t => lv.cases.find(c => c.diff === d && c.tone === t))) : [], rest = lv.triple ? [] : lv.cases?.filter(c => !nine.includes(c)) || [];
       return `<section class="lesson">${heading(n + 1, lv)}${paras(lv)}${lv.moves ? moves(lv, v.say) : ''}${lv.axis && chanting ? axis(lv.axis) : ''}
         ${lv.grid ? `<div class="side">${ring}<p>上層的位置號碼，從上面往下看，下方是前面，3 在空位的正上方。空位本身是位置 1（角塊）和 2（邊塊）。${lv.grid === 'left' ? '這一關從 1 往順時針方向數。' : '從 1 往逆時針方向數，10 的下一格是 3。'}</p></div>` : ''}
-        ${lv.cases ? `<p class="note">小圖已經擺成可以做公式的樣子。${lv.pair ? '1 是角塊，2 是邊塊。' : ''}</p>${rows(nine.map(item), 3)}${rows(rest.map(item), lv.pair ? 3 : 2)}` : ''}${lv.triple ? triples(lv) : ''}</section>`; }).join('') + (chanting ? chantHelp() : '');
+        ${lv.cases ? `<p class="note">小圖已經擺成可以做公式的樣子。${lv.pair ? '1 是角塊，2 是邊塊。' : ''}</p>${rows(nine.map(item), 3)}${rows(rest.map(item), lv.pair ? 3 : 2)}` : ''}${lv.triple ? reads(lv, c => card(v.thumb(lv, c), `${c.v}　${c.name}`, c.see, code(c.alg) + said(c.alg, true))) + triples(lv) : ''}</section>`; }).join('') + (chanting ? chantHelp() : '');
   }
   function library(v, o, set) {
     const lv = Speed.LEVELS.find(l => l.kind === 'lib' && l.set === set), groups = [...new Set(lv.cases.map(c => c.group))];

@@ -44,7 +44,7 @@ for (const front of 'BR') for (const lv of S.LEVELS) for (const c of lv.cases ||
 // 三個數字：27 種組合涵蓋九宮格和一塊在槽裡的 13 種；號碼、還原、等價規則都要成立
 { const T = S.TRIPLES, lv = S.LEVELS.find(l => l.triple), at = (s, a) => C.apply(s, C.expand(a)), by = c => T.find(t => t.code === c), pair = s => views.F2L(s);
   assert.equal(new Set(T.map(t => t.code)).size, 27); assert.deepEqual(lv.cases.map(c => c.id).sort(), [...new Set(T.map(t => t.solves).filter(Boolean))].sort());
-  assert.deepEqual(T.filter(t => !t.makes).map(t => t.code), ['112', '233']); assert.equal(lv.cases.filter(c => c.code.length === 3).length, 11);
+  assert.deepEqual(T.filter(t => !t.makes).map(t => t.code), ['112', '233']); assert.equal(lv.cases.filter(c => c.code.length === 3).length, 11); assert.equal(lv.cases.length, 13);
   for (const t of T) {
     assert(C.isSolved(at(at(C.SOLVED, t.alg), by(t.back).alg)), t.code); assert.equal(by(t.back).solves, t.makes);
     if (t.same) assert.equal(pair(at(C.SOLVED, t.alg)), pair(at(C.SOLVED, by(t.same).alg)), t.code);
@@ -52,7 +52,13 @@ for (const front of 'BR') for (const lv of S.LEVELS) for (const c of lv.cases ||
     if (!t.makes) { assert(f2l(at(C.SOLVED, t.alg))); continue; }
     assert(ok(at(C.SOLVED, t.alg), c(t.makes).alg), t.code); assert(ok(at(C.SOLVED, `(${c(t.solves).alg})^(-1)`), t.alg), t.code);
   }
-  for (const c of lv.cases) assert.equal(c.code.length === 3 ? by(c.code).alg : `R ${U[c.code]} R'`, c.alg); }
+  for (const c of lv.cases) {
+    assert(c.code.length === 3 ? by(c.code).alg === c.alg && by(c.code).solves === c.id : c.alg.endsWith(`R ${U[c.code]} R'`), c.alg); assert.equal(c.parts.map(p => p.alg).join(' '), c.alg);
+    // 擺好的那塊固定在 5 或 4；目的地只看顏色，B 組看做了 R 以後白色朝哪裡；另一塊剛好走 n 格
+    const a = ['front', 'right'].includes(c.fam), s = at(C.orient(C.SOLVED, 'U', 'B'), `(${c.alg})^(-1)`); assert.equal(c.spots[a ? 0 : 1], a ? 5 : 4); if (!a) assert.equal(c.up, c.fam === 'five');
+    if (a) assert.equal(C.cells('UBR').map(i => s[i])[C.cells('UBR').findIndex(i => i < 9)], c.fam === 'front' ? s[22] : s[13]);
+    const ring = a ? [4, 10, 8, 6] : [3, 9, 7, 5], goal = { front: 6, right: 8, five: 5, nine: 9 }[c.fam]; assert.equal(ring[(ring.indexOf(c.rise) + c.n) % 4], goal, c.id);
+  } }
 for (const lv of S.LEVELS) for (const r of lv.rounds) for (const c of r.from || []) for (let i = 0; i < 3; i++) { const ex = S.make(lv, c, 'B', true); assert.equal(ex.steps[0].id, c.id); assert.equal(S.hint(lv, ex.state)[0].id, c.id); }
 // 從任何打亂的方塊一路看提示都能做完
 for (const lv of S.LEVELS.filter(l => l.set)) for (let i = 0; i < 12; i++) {
