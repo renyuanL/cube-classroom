@@ -1075,6 +1075,43 @@ function gridHTML(lv) {
   return `<div class="ring"><span aria-hidden="true">${ring}</span><p>上層的位置編號，也標在 3D 方塊的外框上。下方是前面，3 在空位的正上方；空位本身是位置 1（角塊）和 2（邊塊）。${lv.grid === 'left' ? '這一關從 1 往<b>順時針</b>方向數，例如 9 到 6 相差 3。' : '從 1 往<b>逆時針</b>方向數，例如 5 到 8 相差 3，10 的下一格是 3。'}</p></div>
     <table class="nine"><thead><tr><th>相差</th>${['同色', '異色', '白色'].map(t => `<th>${t}</th>`).join('')}</tr></thead><tbody>${[1, 3, 5].map(d => `<tr><th>${d}</th>${['同色', '異色', '白色'].map(t => cell(t, d)).join('')}</tr>`).join('')}</tbody></table>`;
 }
+// 三個數字記 F2L：兩張號碼表，加上可以自己選數字的 27 種組合
+let triple = '113';
+const caseName = id => Speed.PAIRS.find(c => c.id === id).name;
+function tripleHTML(lv) {
+  const cell = c => { const i = lv.cases.indexOf(c); return `<td><button data-demo="${i}" aria-pressed="${course.pick === i && course.mode === 'demo'}" aria-label="${c.name}，號碼 ${c.code}">${thumb(i)}<b class="code">${c.code}</b><small>${c.id}</small></button></td>`; };
+  const by = id => cell(lv.cases.find(c => c.id === id)), tones = ['同色', '異色', '白色'], chips = list => list.map(t => `<button data-triple="${t.code}">${t.code}</button>`).join('');
+  return `<h3>兩塊都在上層</h3><p class="goal">按任何一格看示範。相差幾格的數法和九宮格相同，小圖已經擺好位置。</p>
+    <table class="nine"><thead><tr><th>相差</th>${tones.map(t => `<th>${t}</th>`).join('')}</tr></thead><tbody>${[1, 3, 5].map(d => `<tr><th>${d}</th>${tones.map(t => cell(lv.cases.find(c => c.diff === d && c.tone === t))).join('')}</tr>`).join('')}</tbody></table>
+    <h3>一塊在槽裡</h3><table class="nine slot"><thead><tr><th>槽裡</th><th>頭尾是 3</th><th>頭尾是 1</th></tr></thead><tbody><tr><th>邊塊</th>${by('c1')}${by('e5')}</tr><tr><th>角塊</th>${by('c2')}${by('e4')}</tr></tbody></table>
+    <h3>自己選三個數字</h3><div id="triple">${pickHTML()}</div>
+    <details class="chant" id="all27"><summary>27 種組合完整對照</summary><div><p>按號碼，就會放到上面的「自己選三個數字」。同一格的號碼，開始前 U 要擺的位置可能不同。</p>
+      <div class="scroll"><table class="insert"><thead><tr><th>情形</th><th>造成它的</th><th>解開它的</th></tr></thead><tbody>${['', ...lv.cases.map(c => c.id)].map(id => `<tr><th>${id || '前兩層不變'}</th>${['makes', 'solves'].map(k => `<td>${chips(Speed.TRIPLES.filter(t => t[k] === id))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div></details>`;
+}
+function pickHTML() {
+  const t = Speed.TRIPLES.find(t => t.code === triple), notes = [
+    !t.makes && '這一條不會動到前兩層，只改變上層。它就是小魚公式，在 OLL 會用到。',
+    t.same && `對 1 和 2 來說，${t.code} 和 ${t.same} 的結果完全一樣，只有上層其他塊不同。`,
+    t.makes && t.code[2] === '2' && '以 2 結尾的都不用記，上面的表已經有別條可以解同一種情形。',
+    `還原的號碼是 ${t.back}：倒過來讀，再把 1 和 3 互換。${t.back === t.code ? '換完還是自己，所以做兩次就會回到原樣。' : ''}`];
+  return `${['第一個 U', '第二個 U', '第三個 U'].map((n, k) => `<div class="digit"><span>${n}</span><div class="seg" role="radiogroup" aria-label="${n}">${[1, 2, 3].map(d => `<button role="radio" aria-checked="${+t.code[k] === d}" data-digit="${k}${d}" aria-label="${d}，${['U', 'U2', "U'"][d - 1]}">${d}</button>`).join('')}</div></div>`).join('')}
+    <p class="alg"><b>${t.code}</b><code>${t.alg}</code></p>
+    ${t.makes ? `<p>從完成的方塊做一次，會<b>造成</b>「${caseName(t.makes)}」。<br>拿來當解法，可以<b>解開</b>「${caseName(t.solves)}」。</p>` : ''}${notes.filter(Boolean).map(n => `<p>${n}</p>`).join('')}
+    <div class="row"><button data-play="makes">${t.makes ? '看它造成什麼' : '看它怎麼轉'}</button>${t.makes ? '<button data-play="solves">看它解開什麼</button>' : ''}</div><p id="triplesay" role="status"></p>`;
+}
+function setTriple(code, focus) { triple = code; $('triple').innerHTML = pickHTML(); addChants($('triple')); if (focus) $('triple').querySelector(`[data-digit="${focus}"]`).focus({ preventScroll: true }); }
+async function playTriple(way) {
+  if (animating || running) return;
+  if (course.mode !== 'read') { course.mode = 'read'; course.pick = -1; drill = null; playing = false; draw(); }
+  course.look = null; const t = Speed.TRIPLES.find(t => t.code === triple), log = playLog = [], here = tab, lv = level(), same = () => playLog === log && tab === here && level() === lv;
+  const told = x => { if (same() && triple === t.code && $('triplesay')) $('triplesay').textContent = x; };
+  state = way === 'solves' ? Cube.apply(clean(), Cube.expand(`(${t.alg})^(-1)`)) : clean(); paint(); drawLoose(); running = true; drawRuns();
+  try {
+    told(way === 'solves' ? `現在是「${caseName(t.solves)}」，開始做 ${t.code}。` : `從完成的方塊開始做 ${t.code}。`); await new Promise(r => setTimeout(r, calm.matches ? 0 : 900));
+    for (const m of Cube.expand(t.alg)) { if (!same()) return; log.push(m); await animate(m, 600); }
+    told(way === 'solves' ? '1 和 2 都放好了。' : t.makes ? `變成「${caseName(t.makes)}」了。轉 U 擺好，再做 ${lv.cases.find(c => c.id === t.makes).alg}，就能把 1 和 2 放回去。` : '前兩層沒有變，只有上層不同。');
+  } finally { running = false; drawRuns(); if (tab === here) drawLoose(); save(); }
+}
 const thumb = i => { if (level().pair) return pairThumb(i); const v = level().view || (level().set === 'f2l' && 'iso'); return !v ? '' : v === 'iso' ? isoView(ready(examples[i])) : topView(ready(examples[i]), v === 'top'); };
 const ready = (ex, lv = level()) => { const p = ex.steps[0].parts, n = lv.speed ? p.findIndex(q => !/^(轉 U 擺好|把空位)/.test(q.label)) : p.length - 1; return Cube.apply(ex.state, p.slice(0, n).flatMap(q => q.moves)); }; // 擺好、還沒做公式
 // 中層邊塊：左右插的組成，以及「看朝上的顏色」判斷表
@@ -1146,7 +1183,7 @@ function drawCourse() {
   delete $('level').dataset.theory; TheoryView.unpin(); document.querySelector('[data-chant]').hidden = false;
   document.querySelector('[data-print]').hidden = course.mode === 'drill'; $('lesson').innerHTML = ''; // 兩頁共用「下一步」的說明列
   const lv = level(), n = course.level, key = lv.key; drawLevels();
-  const cases = (library() ? [] : lv.cases || []).map((c, i) => lv.grid && c.diff ? '' : `<li><button data-demo="${i}" aria-pressed="${course.pick === i && course.mode === 'demo'}">${thumb(i)}<span><b>${c.name}</b>${c.see}${c.alg ? `<code>${c.alg}</code>` : ''}</span></button>${c.alg ? PASTE('c' + i) : ''}</li>`).join('');
+  const cases = (library() ? [] : lv.cases || []).map((c, i) => lv.triple || lv.grid && c.diff ? '' : `<li><button data-demo="${i}" aria-pressed="${course.pick === i && course.mode === 'demo'}">${thumb(i)}<span><b>${c.name}</b>${c.see}${c.alg ? `<code>${c.alg}</code>` : ''}</span></button>${c.alg ? PASTE('c' + i) : ''}</li>`).join('');
   // 練習時收起說明，讓題目和按鈕靠近方塊
   $('level').innerHTML = course.mode === 'drill' ? `<div class="row back"><p class="goal">第 ${n + 1} 關：${lv.name}</p><button data-l="${n}">回到說明</button></div>` : `<p class="goal">第 ${n + 1} 關，共 ${LEVELS.length} 關</p><h2>${lv.name}</h2><p class="see">${lv.goal}</p>${lv.picture ? shotHTML(lv.stage, lv.picture) : ''}${lv.text.map(t => `<p>${t}</p>`).join('')}` +
     (key ? `<p class="alg"><b>${Lesson.NAME[key]}</b><code>${Lesson.ALG[key]}</code></p>${PASTE('key')}` : '') +
@@ -1155,6 +1192,7 @@ function drawCourse() {
     (lv.moves ? `<div class="chips">${lv.moves.map(m => `<button data-try="${m}" aria-label="${m}，${say(m)}">${m}</button>`).join('')}</div><p id="trysay" class="goal" role="status">按一下，看 3D 方塊怎麼轉。</p>` : '') +
     (lv.axis ? axisHTML(lv.axis) : '') +
     (lv.grid ? gridHTML(lv) + `<p class="goal">按任何一格看示範。小圖是從上面往下看，已經擺好位置。</p>` : '') +
+    (lv.triple ? tripleHTML(lv) : '') +
     (cases ? `<h3>${lv.grid ? '角塊在槽裡' : '看示範'}</h3>${lv.view ? '<p class="goal">小圖是從上面往下看，已經擺成可以做公式的樣子，下方是前面。</p>' : lv.set === 'f2l' ? `<p class="goal">小圖${lv.pair && lv.cases.some(c => c.diff && !lv.grid) ? '有的從右前方看，有的從上面往下看，都' : '是從右前方看，'}已經擺成可以做公式的樣子。</p>` : ''}<ul class="cases">${cases}</ul>` : '');
   $('drill').innerHTML = lv.kind === 'timer' ? timerHTML() : course.mode === 'demo' ? demoHTML() : course.mode === 'drill' ? drillHTML() : library() ? poolHTML() : `<div class="row"><button class="main" data-round="0">${lv.kind === 'final' ? '開始挑戰' : '開始練習'}</button></div>`;
   if (lv.kind !== 'timer' && course.mode !== 'drill') { $('drill').insertAdjacentHTML('afterbegin', '<div id="loose"></div>'); drawLoose(); if (course.mode === 'read' && legend(course.look?.step)) $('level').querySelector('.see').insertAdjacentHTML('afterend', `<p class="goal">3D 方塊是「${lv.cases[0].name || lv.cases[0].id}」的例子，${legend(course.look.step)}</p>`); }
@@ -1212,6 +1250,9 @@ $('p-course').onclick = async e => {
   else if (know) { const id = level().cases[know].id; if (!learned.delete(id)) learned.add(id); const all = level().cases.every(c => learned.has(c.id)), k = course.done.indexOf(course.level); if (all && k < 0) course.done.push(course.level); if (!all && k >= 0) course.done.splice(k, 1); drawCourse(); save(); }
   else if (turn) drillTurn(turn);
   else if (part) { if (course.mode !== 'read') { course.mode = 'read'; course.look = null; drill = null; playLog = []; } course.pick = +part; shown = KIND[LEAD[level().parts[part][0]]](); draw(); }
+  else if (b.dataset.digit) { const [k, d] = b.dataset.digit; setTriple([...triple].map((x, i) => i === +k ? d : x).join(''), b.dataset.digit); }
+  else if (b.dataset.triple) { setTriple(b.dataset.triple); $('triple').scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); }
+  else if (b.dataset.play) await playTriple(b.dataset.play);
   else if (b.dataset.axis) await showAxis(b.dataset.axis);
   else if (to) { if (course.mode !== 'read') { course.mode = 'read'; course.look = null; drill = null; playLog = []; state = clean(); draw(); } $('trysay').textContent = `${to}：${say(to)}`; playLog.push(to); await animate(to, 500); drawRuns(); drawLoose(); }
   else if (p && course.mode === 'demo') pick(+p);
@@ -1234,6 +1275,8 @@ function snapTrack(t) {
 }
 // 加速課程從 12 關改成 15 關：第 4 關換成新的，後面的往後移 3 關
 const moved = c => { if (!c) return c; const to = n => n > 3 ? n + 3 : n; return { level: to(c.level), done: (Array.isArray(c.done) ? c.done : []).filter(n => n !== 3).map(to), drill: c.level === 3 ? null : c.drill }; };
+// 又多了第 6 關「三個數字記 F2L」，後面的往後移 1 關
+const pushed = c => c && { ...c, level: c.level > 4 ? c.level + 1 : c.level, done: (Array.isArray(c.done) ? c.done : []).map(n => n > 4 ? n + 1 : n) };
 // 新手課程多了「總複習」：最後一關「自己還原」從第 11 關變成第 12 關
 const shifted = c => c && { level: c.level > 9 ? c.level + 1 : c.level, done: (Array.isArray(c.done) ? c.done : []).map(n => n > 9 ? n + 1 : n), drill: c.drill };
 function readTrack(t, c) {
@@ -1428,7 +1471,7 @@ addEventListener('keydown', e => {
 });
 const KEY = 'cube-trainer-1';
 const PLAN = 5; // 教學步驟改版時加 1：舊進度的步數對不上，就從當時的方塊狀態重新安排
-const snap = () => ({ plan: PLAN, tab, formula: toldFor(tab === 'learn' && lesson ? lesson.start : inCourse() ? kept : state), state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, leap, layers, found: found && { ...found, job: undefined }, course_: snapTrack('course'), speed_: snapTrack('speed'), speedv: 2, theory_: snapTrack('theory'), quiz: TheoryView.solved, learned: [...learned], chanting, chantstyle: Chant.style, lefts, times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
+const snap = () => ({ plan: PLAN, tab, formula: toldFor(tab === 'learn' && lesson ? lesson.start : inCourse() ? kept : state), state: (inCourse() ? kept : state).join(''), marks: tab === 'learn' && lesson?.marks ? lesson.marks : marks, base: base && { s: base.s.join(''), m: base.m }, nextNo, method, leap, layers, found: found && { ...found, job: undefined }, course_: snapTrack('course'), speed_: snapTrack('speed'), speedv: 3, theory_: snapTrack('theory'), quiz: TheoryView.solved, learned: [...learned], chanting, chantstyle: Chant.style, lefts, times, start: lesson && tab === 'learn' ? lesson.start.join('') : null, pos, speed, sample, mirrors, hold, angle, seq: $('seq').value, seqname: $('seqname').value, box: parseInt($('seq').style.height) || null });
 function save() { if (tab === 'free') note(); try { localStorage.setItem(KEY, JSON.stringify(snap())); } catch { /* 無法保存時照常使用 */ } }
 function boot(d) {
   if (!d?.state) try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }
@@ -1437,7 +1480,7 @@ function boot(d) {
   if (known) hold = { top: h.top, front: h.front };
   for (const k of ['on', 'off']) if (d?.angle?.[k]?.length === 2 && d.angle[k].every(Number.isFinite)) angle[k] = d.angle[k];
   if (d && ok(d.state)) {
-    readTrack('course', d.course_ || shifted(d.course)); readTrack('speed', d.speedv === 2 ? d.speed_ : moved(d.speed_)); readTrack('theory', d.theory_); TheoryView.read(d.quiz); readExtra(d); ({ tab = 'learn', sample = false } = d); speed = [900, 500, 220].includes(d.speed) ? d.speed : 500; $('seq').value = d.seq || ''; $('seqname').value = typeof d.seqname === 'string' ? d.seqname : ''; if (Number.isFinite(d.box)) setBox(d.box);
+    readTrack('course', d.course_ || shifted(d.course)); readTrack('speed', d.speedv === 3 ? d.speed_ : pushed(d.speedv === 2 ? d.speed_ : moved(d.speed_))); readTrack('theory', d.theory_); TheoryView.read(d.quiz); readExtra(d); ({ tab = 'learn', sample = false } = d); speed = [900, 500, 220].includes(d.speed) ? d.speed : 500; $('seq').value = d.seq || ''; $('seqname').value = typeof d.seqname === 'string' ? d.seqname : ''; if (Number.isFinite(d.box)) setBox(d.box);
     state = [...d.state]; marks = Records.cleanMarks(d.marks); if (Number.isInteger(d.nextNo) && d.nextNo >= 0 && d.nextNo <= 999) nextNo = d.nextNo;
     { const s = tab === 'learn' && ok(d.start) ? [...d.start] : state; if (d.formula && Records.tells(s, d.formula)) tell(s, d.formula); }
     if (tab === 'free') base = ok(d.base?.s) ? { s: [...d.base.s], m: Records.cleanMarks(d.base.m), n: 1 } : shot();

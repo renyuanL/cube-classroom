@@ -62,6 +62,9 @@ const Speed = (() => {
   const other = id => { const [to, a, u] = STEP2[id]; return pairCase(twin(id), [twin(to), mirror(a), u && mirror(u)]); };
   const REST = [...['g1', 'g4', 'g6', 'g7'].flatMap(id => [pairCase(id, STEP2[id]), other(id)]), ...Object.keys(STEP2).slice(4).map(id => pairCase(id, STEP2[id]))];
   const PAIRS = [...RIGHT, ...LEFT, ...REST], col = tone => RIGHT.slice(0, 9).filter(c => c.tone === tone);
+  // 三個數字記 F2L（pattern 由呂仁園提出）：R U^a R' U^b R U^c R' 簡寫成 abc，1 = U、2 = U2、3 = U'。a1、a9 只有一組，用一個數字
+  const CODE = { a1: '3', a2: '123', a7: '223', a6: '311', a9: '1', a4: '331', e1: '231', a8: '213', a3: '113', c1: '323', e5: '121', c2: '313', e4: '131' };
+  const TRIPLE = Object.entries(CODE).map(([id, code]) => { const c = RIGHT.find(c => c.id === id); return { ...c, code, see: `${code.length > 1 ? '三個數字是' : '只有一組，數字是'} ${code}。${c.see}` }; });
   const F2 = (id, name, see) => pick('F2L ' + id, name, see);
   const LEVELS = [
     { name: '新的代號', kind: 'moves', goal: '看懂小寫字母和 M。',
@@ -83,6 +86,9 @@ const Speed = (() => {
       cases: RIGHT.slice(0, 9), rounds: [{ name: '同色的 3 種', from: col('同色') }, { name: '異色的 3 種', from: col('異色') }, { name: '白色朝上的 3 種', from: col('白色') }, { name: '9 種混合，自己辨認', from: RIGHT.slice(0, 9), bare: true }] },
     { name: 'F2L 一塊在槽裡', goal: '同一組做兩次，中間轉 U 對位。', set: 'f2l', pair: true,
       text: ['有時候 1 或 2 已經在右前方的空位裡，只是還沒放對。這 4 種的第一組和結尾完全相同，所以只要決定做哪一組。', '邊塊在槽裡時，看 1 朝上的顏色：和前面同色做 R U\' R\'，和右面同色做 R U R\'。角塊在槽裡時，看白色朝哪裡：朝前做 R U\' R\'，朝右做 R U R\'。'], cases: RIGHT.slice(9) },
+    { name: '三個數字記 F2L', goal: '前兩關的 13 種情形，各用一個號碼記。', set: 'f2l', pair: true, triple: true,
+      text: ["前兩關的公式大多長得像 R U R' U R U' R'，差別只在三個 U 各轉多少。把 U 寫成 1、U2 寫成 2、U' 寫成 3，這一條就叫 113。", '同色都以 3 結尾，異色都以 1 結尾，白色的 3 種另外記。有一塊在槽裡時，頭尾的數字相同：邊塊在槽裡，中間是 2；角塊在槽裡，中間和頭尾相反，頭尾是 3 就用 1，頭尾是 1 就用 3。', '三個數字一共有 27 種組合，扣掉重複的，只要記這 11 條，再加上 a1 和 a9 各一組就夠了。'],
+      cases: TRIPLE, rounds: [{ name: '同色的 3 種', from: TRIPLE.slice(0, 3) }, { name: '異色的 3 種', from: TRIPLE.slice(3, 6) }, { name: '白色朝上的 3 種', from: TRIPLE.slice(6, 9) }, { name: '一塊在槽裡的 4 種', from: TRIPLE.slice(9) }, { name: '13 種混合，自己想號碼', from: TRIPLE, bare: true }] },
     { name: 'F2L 左右鏡像', goal: '2 朝上的顏色和右面相同時，改用 F\'。', set: 'f2l', pair: true, grid: 'left',
       text: ['這 11 種不用重新背。先看 2 朝上的顏色：和前面中心相同就用 R，和右面中心相同就用 F\'。', '用 F\' 時，把學過的公式左右對調：R 換成 F\'，R\' 換成 F，U 和 U\' 互換，U2 不變。相差的格數改成順時針數。'],
       cases: LEFT, rounds: [{ name: '九宮格的鏡像', from: LEFT.slice(0, 9) }, { name: '角塊在槽裡的鏡像', from: LEFT.slice(9) }, { name: '先決定用 R 還是 F\'', from: [...RIGHT, ...LEFT], bare: true }] },
@@ -156,6 +162,11 @@ const Speed = (() => {
   };
   const LOOKUP = new Map();
   for (const u of U) for (const c of PAIRS) { const k = pairKey(C.apply(C.apply(C.orient(C.SOLVED, 'U', 'B'), C.expand(`(${c.alg})^(-1)`)), u.map(C.invert))); if (!LOOKUP.has(k)) LOOKUP.set(k, { c, u }); }
+  // 27 種組合各造成、解開哪一種情形；'' 表示前兩層沒有變
+  const TRIPLES = [1, 2, 3].flatMap(a => [1, 2, 3].flatMap(b => [1, 2, 3].map(c => {
+    const alg = `R ${U[a]} R' ${U[b]} R ${U[c]} R'`, start = C.orient(C.SOLVED, 'U', 'B'), of = t => LOOKUP.get(pairKey(C.apply(start, C.expand(t))))?.c.id || '';
+    return { code: `${a}${b}${c}`, alg, makes: of(alg), solves: of(`(${alg})^(-1)`), back: `${4 - c}${4 - b}${4 - a}`, same: a === 1 && b > 1 ? `2${b - 1}${c}` : a === 2 && b < 3 ? `1${b + 1}${c}` : '' };
+  })));
   const slotDone = s => s[29] === s[31] && ['DFR', 'FR'].every(p => [...p].every(f => s[C.POS[p][f]] === s[C.FACES.indexOf(f) * 9 + 4]));
   const GROUPS = ["R U R'", "R U' R'", "R U2 R'", "F' U' F", "F' U F", "F' U2 F"];
   const TURN = [[], ['y'], ["y'"], ['y2']], cost = (...lists) => lists.reduce((n, l) => n + l.length, 0);
@@ -199,6 +210,6 @@ const Speed = (() => {
     const v = list.slice(-n).map(value).sort((a, b) => a - b).slice(1, -1); return v.reduce((a, b) => a + b, 0) / v.length;
   }
   const show = ms => ms === null || ms === undefined ? '－' : ms === Infinity ? 'DNF' : ms >= 60000 ? `${Math.floor(Math.floor(ms / 10) / 6000)}:${(Math.floor(ms / 10) % 6000 / 100).toFixed(2).padStart(5, '0')}` : (Math.floor(ms / 10) / 100).toFixed(2);
-  return { LEVELS, PAIRS, PLANS, solve, GOALS, finished, hint, make, find, M, value, average, show };
+  return { LEVELS, PAIRS, TRIPLES, PLANS, solve, GOALS, finished, hint, make, find, M, value, average, show };
 })();
 if (typeof module !== 'undefined') module.exports = Speed;
